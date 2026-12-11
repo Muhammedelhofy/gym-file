@@ -1866,6 +1866,93 @@ Object.assign(HOWTO,{
 }; for(var k in H) if(!HOWTO[k]) HOWTO[k]=H[k]; })();
 if(typeof BUILD_MAP!=="undefined") BUILD_MAP.Core=[["abMach",2,"10-15","60 s"],["plank",2,"20-40 s","60 s"],["rotaryTorso",2,"10-12 per side","60 s"]];
 </script>
+<script>// ===== Plan v5: Fitness Time Al Yasmin, built from the owner's 16 gym photos (11 Dec 2026) =====
+// Seen in the photos: Technogym black pin-loaded Chest Press, Lat Machine, Pulley (seated row), Lower Back,
+// Prone Leg Curl; yellow Pure Strength plate-loaded incline/chest press, shoulder press, pulldown, row,
+// leg press, hack squat; cable crossover station with bench and handles; power racks, barbells, bumper
+// plates, flat bench; ellipticals, bikes, treadmills. Everything else is marked "check at your gym".
+var V5_DATE="2026-12-12"; // older sessions' picks are not reused as "last time" for slots that are new to a day
+Object.assign(EX,{
+  backExt:{name:"Lower Back Machine (light)",img:"Hyperextensions_Back_Extensions",q:"",cue:"Light weight, slow, small range: push back only until you sit upright, never lean back past straight. The photo shows the bench version; on your black Lower Back machine you sit and push the pad back."}
+});
+EX.incPressMach.name="Incline Chest Press (yellow plate-loaded)";
+EX.incPressMach.cue="Seat so the handles start at upper-chest level, press up and slightly together. Your gym's yellow Pure Strength press.";
+EX.plateOhp.name="Shoulder Press (yellow plate-loaded)";
+EX.platePulldown.name="Pulldown (yellow plate-loaded)";
+EX.isoRow.name="Row Machine (yellow plate-loaded)";
+EX.chestPressMach.name="Chest Press (black machine)";
+EX.pulldown.name="Lat Pulldown (black Lat Machine)";
+EX.cableRow.name="Seated Row (black Pulley)";
+EX.lyingCurl.name="Prone Leg Curl (black machine)";
+EX.hangKnee.name="Hanging Knee Raise";
+Object.assign(MUSCLES,{backExt:["Lower back"]});
+Object.assign(FORM,{backExt:["Hips","Pressed into the seat; the movement is in the lower back only.","Stop at upright, never lean back past straight."]});
+Object.assign(HOWTO,{
+  backExt:{s:["Set the seat so the back pad sits across the shoulder blades and the feet are flat on the footrest.","Pick a light weight: this is for lower-back endurance, not strength.","Lean forward a little, then push the pad back slowly until you sit upright.","Stop at upright, hold 1 second, return slowly."],
+   m:[["Leaning back past straight","stop at upright; going further squeezes the lower back."],["Going heavy","keep it light and slow; 12-15 reps should feel easy to moderate."]]}
+});
+// equipment seen in the photos (black = Technogym pin-loaded, yellow = Pure Strength plate-loaded)
+var V5_SEEN={chestPressMach:1,incPressMach:1,plateOhp:1,platePulldown:1,isoRow:1,pulldown:1,vbarPulldown:1,cableRow:1,oneArmCableRow:1,
+  lyingCurl:1,backExt:1,legPress:1,legPressCalf:1,hackSquat:1,
+  pushdown:1,vbarPush:1,ohExt:1,cableTriExt:1,facePull:1,cableRearFly:1,cableLatRaise:1,crossover:1,lowCable:1,cableCurl:1,cableHammer:1,cableShPress:1,pullThrough:1,cableCrunch:1,pallof:1,straightArm:1,
+  bench:1,squat:1,rdl:1,hipThrust:1,gluteBridgeBB:1,bbCurl:1,cgBench:1,
+  deadBug:1,plank:1,sidePlank:1,slBridge:1,pushups:1,benchDips:1,bwSquat:1,revLunge:1};
+var V5_CHECK=" · check at your gym";
+(function(){
+  function O(k,rows){ OPTIONS[k]=rows; }
+  O("incPressMach",[["incPressMach","Incline chest press (yellow)"],["chestPressMach","Chest press (black)"],["incDb","Dumbbells + incline bench"],["incBarbell","Barbell + incline bench"]]);
+  O("chestPressMach",[["chestPressMach","Chest press (black)"],["incPressMach","Incline chest press (yellow)"],["bench","Barbell + flat bench in the rack"],["dbBench","Dumbbells + flat bench"]]);
+  O("bench",[["bench","Barbell + flat bench in the rack"],["chestPressMach","Chest press (black)"],["incPressMach","Incline chest press (yellow)"],["dbBench","Dumbbells + flat bench"],["pushups","Bodyweight (floor)"]]);
+  O("plateOhp",[["plateOhp","Shoulder press (yellow)"],["dbOhp","Dumbbells + upright bench"],["cableShPress","Cable station (two low pulleys)"],["machOhp","Shoulder press machine (black)"]]);
+  O("platePulldown",[["platePulldown","Pulldown (yellow)"],["pulldown","Lat machine (black, wide bar)"],["vbarPulldown","Lat machine (black) + V-bar"],["straightArm","Cable station (high pulley)"]]);
+  O("pulldown",[["pulldown","Lat machine (black, wide bar)"],["platePulldown","Pulldown (yellow)"],["vbarPulldown","Lat machine (black) + V-bar"],["assistPull","Assisted pull-up machine or band"]]);
+  O("cableRow",[["cableRow","Pulley (black, seated row)"],["isoRow","Row machine (yellow)"],["oneArmCableRow","Pulley (black), one handle"],["dbRow2","Dumbbells (bent over)"]]);
+  O("isoRow",[["isoRow","Row machine (yellow)"],["cableRow","Pulley (black, seated row)"],["oneArmCableRow","Pulley (black), one handle"],["dbRow","One dumbbell + flat bench"]]);
+  O("lyingCurl",[["lyingCurl","Prone leg curl (black)"],["pullThrough","Cable station + rope (low pulley)"],["seatedCurl","Seated leg curl machine"],["ballLegCurl","Stability ball"]]);
+  O("backExt",[["backExt","Lower Back machine (black)"],["pelvBridge","Bodyweight (floor)"],["deadBug","Bodyweight (floor)"]]);
+  O("hackSquat",[["hackSquat","Hack squat (yellow)"],["legPress","Leg press (yellow)"],["squat","Squat rack + barbell"],["gobletSquat","One dumbbell or kettlebell"]]);
+  O("legPress",[["legPress","Leg press (yellow)"],["hackSquat","Hack squat (yellow)"],["squat","Squat rack + barbell"],["gobletSquat","One dumbbell or kettlebell"]]);
+  O("legPressCalf",[["legPressCalf","Leg press (yellow)"],["calfStand","Standing calf raise machine"],["dbCalf","Dumbbells"],["smithCalf","Smith machine + plate"]]);
+  O("calfStand",[["calfStand","Standing calf raise machine"],["legPressCalf","Leg press (yellow)"],["dbCalf","Dumbbells"],["smithCalf","Smith machine + plate"]]);
+  O("legExt",[["legExt","Leg extension machine"],["hackSquat","Hack squat (yellow)"],["slLegExt","Leg extension machine (one leg)"],["gobletSquat","One dumbbell or kettlebell"]]);
+  O("cableRearFly",[["cableRearFly","Cable station (crossover)"],["facePull","Cable station + rope (high)"],["dbRearDelt","Dumbbells + incline bench"],["revFly","Pectoral / reverse fly machine (black)"]]);
+  O("hangKnee",[["hangKnee","Pull-up bar on the squat rack"],["deadBug","Bodyweight (floor)"],["cableCrunch","Cable station + rope (high pulley)"],["abMach","Total Abdominal machine (black)"]]);
+  O("cableCrunch",[["cableCrunch","Cable station + rope (high pulley)"],["hangKnee","Pull-up bar on the squat rack"],["deadBug","Bodyweight (floor)"],["abMach","Total Abdominal machine (black)"]]);
+  O("pallof",[["pallof","Cable station (anti-rotation)"],["deadBug","Bodyweight (floor)"],["hangKnee","Pull-up bar on the squat rack"],["rotaryTorso","Rotary Torso machine (black)"]]);
+  O("hipThrust",[["hipThrust","Barbell + flat bench"],["gluteBridgeBB","Barbell (floor)"],["pullThrough","Cable station + rope (low)"],["slBridge","Bodyweight (floor)"],["hipThrustMach","Hip thrust machine (yellow)"]]);
+  O("bbCurl",[["bbCurl","Barbell or EZ bar"],["cableCurl","Cable station (low pulley)"],["dbCurl","Dumbbells"],["machCurl","Arm curl machine (black)"]]);
+  O("skull",[["skull","EZ bar + flat bench"],["cgBench","Barbell + flat bench (close grip)"],["cableTriExt","Cable station + rope (kneeling)"],["dbTriExt","One dumbbell"]]);
+  O("splitSquat",[["splitSquat","Dumbbells"],["revLunge","Bodyweight"],["legPress","Leg press (yellow)"],["smithSplit","Smith machine"]]);
+  // the plan should only recommend machines seen in the photos
+  ALTS.bbCurl={alt:"cableCurl",kind:"free"};
+  ALTS.incCurl={alt:"cableCurl",kind:"free"};
+  OPTIONS.incCurl.splice(1,0,["cableCurl","Cable station (low pulley)"]);
+  // split squat: no machine stand-in, because the leg press is already used for calves on those days
+  delete ALTS.splitSquat;
+  // tag every switch option whose equipment was not in the photos
+  for(var k in OPTIONS) OPTIONS[k].forEach(function(r){
+    if(!V5_SEEN[r[0]]&&r[1].indexOf(V5_CHECK)<0) r[1]+=V5_CHECK;
+  });
+})();
+// one machine per workout: stations for the machines added in v5
+var V5_STATION={incPressMach:"incPress",backExt:"lowerBack",legPressCalf:"legPress",calfStand:"calfMach",legExt:"legExt",lyingCurl:"proneCurl",seatedCurl:"seatedCurl"};
+// 6-day Push / Pull / Legs: same day names, same order, every muscle twice a week, core 5 times a week
+PLAN[0].items=[["incPressMach",3,"8-10","2 min"],["chestPressMach",3,"8-12","2 min"],["plateOhp",3,"10-12","2 min"],["latRaise",3,"12-15","60-90 s"],["pushdown",3,"10-15","60-90 s"],["hangKnee",3,"8-12","60 s"]];
+PLAN[1].items=[["pulldown",3,"8-12","2 min"],["cableRow",3,"8-12","2 min"],["facePull",3,"12-15","60-90 s"],["bbCurl",3,"8-12","60-90 s"],["hammer",2,"10-12","60-90 s"],["backExt",2,"12-15","60 s"]];
+PLAN[2].items=[["squat",3,"6-8","2-3 min"],["rdl",3,"8-10","2-3 min"],["lyingCurl",3,"10-12","90 s"],["legExt",2,"12-15","60-90 s"],["calfStand",3,"10-15","60 s"],["cableCrunch",3,"10-15","60 s"]];
+PLAN[3].items=[["plateOhp",3,"6-10","2 min"],["bench",3,"8-10","2-3 min"],["crossover",3,"12-15","60-90 s"],["latRaise",4,"12-15","60-90 s"],["skull",3,"10-12","60-90 s"]];
+PLAN[4].items=[["isoRow",3,"8-12","2 min"],["platePulldown",3,"8-12","2 min"],["cableRearFly",3,"12-15","60-90 s"],["incCurl",3,"10-12","60-90 s"],["hangKnee",3,"8-12","60 s"]];
+PLAN[5].items=[["hipThrust",3,"8-12","2 min"],["hackSquat",3,"10-12","2 min"],["splitSquat",3,"8-10 per leg","2 min"],["lyingCurl",2,"10-12","90 s"],["legPressCalf",3,"12-15","60 s"],["pallof",2,"8-10 per side","60 s"]];
+// 4-day Upper / Lower
+PLAN_UL4[0].items=[["bench",3,"6-8","2-3 min"],["pulldown",3,"8-12","2 min"],["plateOhp",3,"8-12","2 min"],["cableRow",3,"8-12","2 min"],["latRaise",2,"12-15","60-90 s"],["pushdown",2,"10-15","60-90 s"],["bbCurl",2,"8-12","60-90 s"]];
+PLAN_UL4[1].items=[["squat",3,"6-8","2-3 min"],["rdl",3,"8-10","2-3 min"],["hipThrust",2,"8-12","2 min"],["legExt",2,"12-15","60-90 s"],["lyingCurl",2,"10-12","90 s"],["calfStand",3,"10-15","60 s"],["cableCrunch",3,"10-15","60 s"]];
+PLAN_UL4[2].items=[["incPressMach",3,"8-12","2 min"],["platePulldown",3,"8-12","2 min"],["plateOhp",3,"10-12","2 min"],["isoRow",3,"8-12","2 min"],["facePull",2,"12-15","60-90 s"],["latRaise",2,"12-15","60-90 s"],["hammer",2,"10-12","60-90 s"]];
+PLAN_UL4[3].items=[["hackSquat",3,"10-12","2 min"],["splitSquat",3,"8-10 per leg","2 min"],["pullThrough",3,"10-12","90 s"],["lyingCurl",2,"10-12","90 s"],["legPressCalf",3,"12-15","60 s"],["hangKnee",3,"8-12","60 s"]];
+// 3-day Full Body
+PLAN_FB3[0].items=[["squat",3,"6-8","2-3 min"],["bench",3,"6-8","2-3 min"],["pulldown",3,"8-12","2 min"],["rdl",2,"8-10","2-3 min"],["latRaise",2,"12-15","60-90 s"],["pushdown",2,"10-15","60-90 s"],["hangKnee",3,"8-12","60 s"]];
+PLAN_FB3[1].items=[["legPress",3,"10-12","2 min"],["plateOhp",3,"8-12","2 min"],["cableRow",3,"8-12","2 min"],["incPressMach",2,"8-12","2 min"],["lyingCurl",2,"10-12","90 s"],["bbCurl",2,"8-12","60-90 s"],["pallof",2,"8-10 per side","60 s"]];
+PLAN_FB3[2].items=[["hipThrust",3,"8-12","2 min"],["chestPressMach",3,"8-12","2 min"],["platePulldown",3,"8-12","2 min"],["splitSquat",2,"8-10 per leg","2 min"],["facePull",2,"12-15","60-90 s"],["legPressCalf",3,"10-15","60 s"],["hangKnee",3,"8-12","60 s"]];
+</script>
 <script>// ===== Recovery links (secondary muscles of compound lifts; Core tracked) =====
 // A secondary muscle counts toward fatigue one step lighter (30→60, 60→85, 85→100 %).
 const SECONDARY = (function(){
@@ -2245,6 +2332,17 @@ var STATION=(function(){ var o={}, g={
 /* slots added on this date: older sessions' picks for these slots are not reused as "last time" */
 var NEW_SLOT={abMach:"2026-11-24",rotaryTorso:"2026-11-24",pecDeck:"2026-11-24",upperBack:"2026-11-24",
  smithIncline:"2026-11-25",machOhp:"2026-11-25",plateOhp:"2026-11-25",machCurl:"2026-11-25",hipThrustMach:"2026-11-25",chestPressMach:"2026-11-25",triMach:"2026-11-25",isoRow:"2026-11-25",smithSplit:"2026-11-25"};
+/* v5: stations for the newer machines, and slots that are new to a day start fresh */
+if(typeof V5_STATION==="object") Object.assign(STATION,V5_STATION);
+(function(){ if(typeof V5_DATE!=="string") return;
+ var OLD={pushA:"bench smithIncline plateOhp latRaise pushdown abMach",pullA:"pulldown cableRow upperBack machCurl hammer rotaryTorso",legsA:"squat rdl hipThrustMach lyingCurl legExt calfStand",
+  pushB:"machOhp chestPressMach pecDeck cableLatRaise dipMach triMach",pullB:"assistPull isoRow revFly incCurl straightArm",legsB:"legPress smithSplit pullThrough seatedCurl calfSeat abMach",
+  upA:"bench pulldown plateOhp cableRow latRaise pushdown machCurl",loA:"squat rdl hipThrustMach legExt lyingCurl calfStand abMach",upB:"smithIncline assistPull machOhp isoRow upperBack cableLatRaise hammer",
+  loB:"legPress smithSplit pullThrough seatedCurl calfSeat rotaryTorso",fbA:"squat bench pulldown rdl latRaise pushdown abMach",fbB:"legPress machOhp cableRow smithIncline lyingCurl machCurl rotaryTorso",
+  fbC:"hipThrustMach chestPressMach assistPull smithSplit facePull calfStand abMach"};
+ PLAN.concat(PLAN_UL4,PLAN_FB3).forEach(function(d){ var o=(OLD[d.key]||"").split(" ");
+  d.items.forEach(function(it){ if(o.indexOf(it[0])<0&&!(NEW_SLOT[it[0]]>V5_DATE)) NEW_SLOT[it[0]]=V5_DATE; }); });
+})();
 function stationOf(key){ return STATION[key]||null; }
 /* picks another option for any slot whose machine is already used earlier in the same workout.
    Plan exercises keep their machine first; recommended or last-time swaps move. */
