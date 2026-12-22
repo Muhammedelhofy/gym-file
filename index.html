@@ -331,6 +331,10 @@ details.corrow .cwrap{padding:0 16px 14px}
 .xtitle::after{display:none}
 .xtarget2{margin-top:14px;font-family:var(--display);font-weight:600;font-size:1.15rem;color:var(--c,var(--hud-ink))}
 .xscreen .ex-last{margin:4px 0 16px}
+.xlog .xtarget2{margin-top:6px}
+.xlog .xtarget2+.ex-last{margin:2px 0 0}
+details.xhow{margin-top:14px}
+.xhow>summary{min-height:52px;padding:0 14px;border:1px solid rgba(var(--hud-rgb),.5);background:var(--surface2);font-size:1rem}
 .xscreen .imgs{gap:10px;margin:0 0 4px}
 .xscreen .cue{margin:12px 0 4px}
 .xscreen a.vid{margin-bottom:8px}
@@ -2855,7 +2859,7 @@ todayView="list"; chgOpen=false;
 state.ui.tab="today"; state.ui.mode="lift"; persist(); render(); window.scrollTo(0,0); navPush();
 }
 function openEx(i){
-optOpenKey=null; finOpen=false;
+optOpenKey=null; howOpenKey=null; finOpen=false;
 var same=(todayView==="ex"); todayView="ex"; exIdx=i; draft.cur=i; saveDraft(); render("exTitle"); window.scrollTo(0,0); if(same) navReplace(); else navPush();
 }
 function openList(focusId){ finOpen=false; todayView="list"; render(focusId); window.scrollTo(0,0); navPush(); }
@@ -3359,22 +3363,31 @@ h("button",{class:"btn small",type:"button",id:"add-"+k,onclick:function(){draft
 h("button",{class:"btn small",type:"button",id:"rem-"+k,disabled:n<=1,onclick:function(){if(n>1){draft.n[k]=n-1;if(draft.sets[k]) draft.sets[k].length=Math.min(draft.sets[k].length,n-1);touch();render("rem-"+k);}}},"\u2212 Set")));
 return body;
 }
+/* everything that is not logging sits behind one tap; it stays open across re-renders of the same exercise (e.g. after switching option) */
+var howOpenKey=null;
+function howPanel(k,ak){
+var det=h("details",{class:"expl xhow",id:"howPanel"}), body=h("div",{class:"explain"});
+det.appendChild(h("summary",{id:"howToggle",onclick:function(){ howOpenKey=det.open?null:k; }},"How to do it"));
+body.appendChild(photoBlock(ak));
+var mc=chipsEl(muscles(ak)); if(mc) body.appendChild(mc);
+var cb=choiceBar(k); if(cb) body.appendChild(cb);
+body.appendChild(cueBlock(ak));
+var hb=howtoBlock(ak); if(hb) body.appendChild(hb);
+det.appendChild(body);
+det.open=howOpenKey===k;
+return det;
+}
 function renderExScreen(root,plan){
 var it=plan.items[exIdx], k=it[0], ak=activeKey(k), ex=EX[ak], n=nFor(it), rows=rowsFor(k,n), last=lastFor(ak), total=plan.items.length;
-var sc=h("section",{class:"xscreen t-"+plan.type,"aria-label":"Exercise"});
+var sc=h("section",{class:"xscreen xlog t-"+plan.type,"aria-label":"Exercise"});
 sc.appendChild(backBtn());
 sc.appendChild(h("div",{class:"kicker"},"Exercise "+(exIdx+1)+" of "+total));
 sc.appendChild(h("h2",{class:"xtitle",id:"exTitle",tabindex:"-1"},ex.name));
-var cb=choiceBar(k); if(cb) sc.appendChild(cb);
-sc.appendChild(chipsEl(muscles(ak)));
-sc.appendChild(photoBlock(ak));
 sc.appendChild(h("div",{class:"xtarget2 num"},n+" × "+it[2]+(it[3]?" · rest "+it[3]:"")));
-sc.appendChild(setsControl(it,k,n));
 sc.appendChild(h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time"));
-sc.appendChild(cueBlock(ak));
-var body=setsBodyEl(it,k,ak,n,true);
-sc.appendChild(body);
-var gb=guideBelow(ak); if(gb) sc.appendChild(gb);
+sc.appendChild(setsBodyEl(it,k,ak,n,true));
+sc.appendChild(setsControl(it,k,n));
+sc.appendChild(howPanel(k,ak));
 var isLast=exIdx>=total-1;
 sc.appendChild(h("div",{class:"xnav"},
 h("button",{class:"btn",type:"button",id:"xPrev",disabled:exIdx<=0,onclick:function(){openEx(exIdx-1);}},"‹ Prev"),
