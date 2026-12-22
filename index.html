@@ -436,6 +436,7 @@ body.hastimer{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))}
 .optlist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .optrow{display:flex;gap:12px;align-items:center;width:100%;min-height:68px;padding:6px 10px;font:inherit;color:var(--text);text-align:left;cursor:pointer;background:var(--field);border:1px solid var(--fline);border-radius:2px}
 .optrow[aria-pressed="true"]{border:2px solid var(--hud);padding:5px 9px;background:rgba(var(--hud-rgb),.14);box-shadow:0 0 12px rgba(var(--hud-rgb),.25)}
+.optrow:disabled{opacity:.5;cursor:not-allowed}
 .optrow .thumb{flex:none}
 .optbadges{display:flex;flex-wrap:wrap;gap:4px 6px}
 .optcur-mark{font-family:var(--display);font-weight:600;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--hud-ink);border:1px solid var(--hud-ink);padding:0 5px;line-height:1.5}
@@ -2348,19 +2349,33 @@ if(typeof V5_STATION==="object") Object.assign(STATION,V5_STATION);
   d.items.forEach(function(it){ if(o.indexOf(it[0])<0&&!(NEW_SLOT[it[0]]>V5_DATE)) NEW_SLOT[it[0]]=V5_DATE; }); });
 })();
 function stationOf(key){ return STATION[key]||null; }
-/* picks another option for any slot whose machine is already used earlier in the same workout.
-   Plan exercises keep their machine first; recommended or last-time swaps move. */
+/* no exercise twice and no machine twice in one workout: a slot that repeats one gets another option.
+   Slots with logged sets never move; plan exercises keep their place before recommended or last-time swaps.
+   When every other option's machine is taken, a different exercise on a shared machine is still better than a repeat. */
 function dedupeStations(d){
 var p=d.planKey==="rest"?null:planFor(d); if(!p) return;
 var ks=p.items.map(function(it){return it[0];});
 function act(k){ return normChoice(k,d.choice[k])||(ALTS[k]?recKey(k):k); }
-var order=ks.filter(function(k){return act(k)===k;}).concat(ks.filter(function(k){return act(k)!==k;})), used={};
+function locked(k){ return (d.sets[k]||[]).some(function(r){ return r.done||(!r.pf&&(r.kg!==""||r.reps!=="")); }); }
+function rank(k){ return locked(k)?0:act(k)===k?1:2; }
+var order=[0,1,2].reduce(function(o,n){ return o.concat(ks.filter(function(k){return rank(k)===n;})); },[]), used={}, usedEx={};
+d.extras.forEach(function(e){ usedEx[e.k]=1; });
+function take(k,a){ var st=stationOf(a); if(st) used[st]=k; usedEx[a]=1; }
 order.forEach(function(k){
-var a=act(k), st=stationOf(a);
-if(!st||!used[st]){ if(st) used[st]=k; return; }
+var a=act(k), st=stationOf(a), rep=!!usedEx[a];
+if(locked(k)||(!rep&&(!st||!used[st]))){ take(k,a); return; }
+var others=ks.filter(function(o){return o!==k;}).map(act);
 var c=optKeys(k).filter(function(x){return x!==a&&x!==k&&EX[x];}); if(a!==k) c.push(k);
-for(var i=0;i<c.length;i++){ var s2=stationOf(c[i]); if(!s2||!used[s2]){ d.choice[k]=c[i]; if(s2) used[s2]=k; return; } }
+c=c.filter(function(x){return !usedEx[x]&&others.indexOf(x)<0;});
+var free=c.filter(function(x){ var s2=stationOf(x); return !s2||!used[s2]; }), pick=free[0]||(rep?c[0]:null);
+if(pick){ d.choice[k]=pick; a=pick; }
+take(k,a);
 });
+}
+/* true when another slot or an extra of this workout already is exercise key */
+function alreadyToday(k,key){
+var p=draft&&planFor(draft); if(!p) return false;
+return extraIdx(draft,key)>=0||p.items.some(function(it){ return it[0]!==k&&activeKey(it[0])===key; });
 }
 /* name of the exercise in this workout (other than slot k) that already uses key's machine */
 function stationClash(k,key){
@@ -2505,6 +2520,7 @@ if(okx.indexOf(e.k)<0||(nx!==2&&nx!==3)||extraIdx(d,e.k)>=0) return;
 d.extras.push({k:e.k,n:nx});
 });
 }
+dedupeStations(d); /* workouts left open from before may still hold a repeat */
 d.dirty=true; d.resumed=true;
 d.prevN=countSets(d,false);
 if(!d.dateSet&&d.prevN===0) d.date=today();
@@ -3270,7 +3286,7 @@ sv.appendChild(pth); return sv;
 function choiceBar(k){
 var list=OPTIONS[k]; if(!list||!list.length) return null;
 var ak=activeKey(k), rk=recKey(k), rec=recommendFor(k), open=optOpenKey===k, wrap=h("div",{class:"optpanel",id:"optPanel"});
-var lc=lastChoiceFor(draft.planKey,k), differs=!!ALTS[k]&&ak!==rk;
+var lc=lastChoiceFor(draft.planKey,k), differs=!!ALTS[k]&&ak!==rk&&!alreadyToday(k,rk);
 wrap.appendChild(h("div",{class:"kicker",style:"margin-bottom:6px"},"Exercise option"));
 wrap.appendChild(h("div",{class:"optcur",id:"optCur"},thumbEl(ak,true,true),
 h("div",{class:"optmain"},
@@ -3286,8 +3302,8 @@ optOpenKey=open?null:k; render("optToggle");
 if(open){
 var ul=h("div",{class:"optlist",id:"optList",role:"group","aria-label":"Exercise options"});
 list.forEach(function(o){
-var key=o[0], isCur=key===ak;
-ul.appendChild(h("button",{class:"optrow",type:"button","data-key":key,"aria-pressed":isCur?"true":"false",onclick:function(){
+var key=o[0], isCur=key===ak, dup=!isCur&&alreadyToday(k,key);
+ul.appendChild(h("button",{class:"optrow",type:"button","data-key":key,disabled:dup,"aria-pressed":isCur?"true":"false",onclick:function(){
 optOpenKey=null;
 if(!isCur){ draft.choice[k]=key; touch(); }
 render("optToggle");
@@ -3295,7 +3311,7 @@ render("optToggle");
 h("span",{class:"optmain"},
 h("span",{class:"optname"},EX[key].name),
 h("span",{class:"optbadges"},eqTag(o[1]),key===rk&&ALTS[k]?h("span",{class:"segrec"},"Recommended"):null,key===lc?h("span",{class:"seglast"},"Same as last time"):null,isCur?h("span",{class:"optcur-mark"},"Current"):null),
-stationClash(k,key)?h("span",{class:"segclash"},"Same machine as "+stationClash(k,key)+" today"):null)));
+dup?h("span",{class:"segclash"},"Already in today's workout"):stationClash(k,key)?h("span",{class:"segclash"},"Same machine as "+stationClash(k,key)+" today"):null)));
 });
 wrap.appendChild(ul);
 }
