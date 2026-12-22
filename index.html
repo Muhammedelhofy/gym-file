@@ -2129,6 +2129,11 @@ var sp={}, anyP=false;
 for(var pk in o.ui.setPref){ if(!Object.prototype.hasOwnProperty.call(o.ui.setPref,pk)||!/^\w+$/.test(pk)) continue; var pv=Math.floor(+o.ui.setPref[pk]); if(pv>=1&&pv<=20){ sp[pk]=pv; anyP=true; } }
 if(anyP) s.ui.setPref=sp;
 }
+if(o.ui&&o.ui.seat&&typeof o.ui.seat==="object"&&!Array.isArray(o.ui.seat)){
+var se={}, anyS=false;
+Object.keys(o.ui.seat).forEach(function(k){ var x=o.ui.seat[k]; if(!Object.prototype.hasOwnProperty.call(EX,k)||!x||typeof x.v!=="string"||!(+x.t>0)) return; se[k]={v:x.v.slice(0,60),t:Math.floor(+x.t)}; anyS=true; });
+if(anyS) s.ui.seat=se;
+}
 if(o.ui&&o.ui.cardioLast&&typeof o.ui.cardioLast==="object"&&cardioType(o.ui.cardioLast.type)&&+o.ui.cardioLast.min>0&&+o.ui.cardioLast.min<=600) s.ui.cardioLast={type:o.ui.cardioLast.type,min:Math.round(+o.ui.cardioLast.min)};
 if(o.ui&&o.ui.homeLen==="full") s.ui.homeLen="full";
 if(o.ui&&typeof o.ui.program==="string"&&Object.prototype.hasOwnProperty.call(PROGRAMS,o.ui.program)) s.ui.program=o.ui.program;
@@ -3393,15 +3398,16 @@ return body;
 }
 /* everything that is not logging sits behind one tap; it stays open across re-renders of the same exercise (e.g. after switching option) */
 var howOpenKey=null;
-/* machine settings (seat, pad...) typed by the user: this phone only, never part of the synced state */
-var SEATKEY="gymSeat_v1";
-function seatAll(){ try{ var o=JSON.parse(localStorage.getItem(SEATKEY)||"{}"); return o&&typeof o==="object"&&!Array.isArray(o)?o:{}; }catch(e){ return {}; } }
-function seatSet(key,v){ var o=seatAll(); v=String(v).trim().slice(0,60); if(v) o[key]=v; else delete o[key]; try{ localStorage.setItem(SEATKEY,JSON.stringify(o)); }catch(e){} }
+/* machine settings (seat, pad...) typed by the user: ui.seat[exercise key]={v:text,t:edit time}, synced; an emptied line stays as v:"" so the clearing syncs too */
+function seatOf(key){ var x=state.ui.seat&&state.ui.seat[key]; return x?x.v:""; }
+function seatSet(key,v){
+v=String(v).trim().slice(0,60); if(v===seatOf(key)) return;
+var m=state.ui.seat||(state.ui.seat={}), p=m[key]; m[key]={v:v,t:Math.max(Date.now(),p?p.t+1:0)}; persist();
+}
 function seatLine(ak){
 if(!stationOf(ak)) return null;
-var v=seatAll()[ak];
 return h("div",{class:"seatrow"},h("label",{"for":"seatIn"},"Machine setting"),
-h("input",{type:"text",id:"seatIn",maxlength:"60",autocomplete:"off",placeholder:"e.g. Seat 4, back pad 2",value:typeof v==="string"?v:"",oninput:function(e){ seatSet(ak,e.target.value); }}));
+h("input",{type:"text",id:"seatIn",maxlength:"60",autocomplete:"off",placeholder:"e.g. Seat 4, back pad 2",value:seatOf(ak),oninput:function(e){ seatSet(ak,e.target.value); }}));
 }
 /* own gym photos: exercise key -> file in img/my/ (e.g. chestPressMach:"chestPressMach.jpg") */
 var MY_PHOTOS={};
@@ -6255,6 +6261,9 @@ ms=ms.filter(function(x){ var c=Object.assign({},x); delete c.id; var ck=canon(c
 var ui=Object.assign({},newer.ui);
 if(!ui.profile&&older.ui&&older.ui.profile) ui.profile=older.ui.profile;
 if(!ui.program&&older.ui&&older.ui.program) ui.program=older.ui.program;
+var seat={}; /* per machine, the latest edit wins: a device without these lines can't wipe them */
+[older,newer].forEach(function(side){ var m=(side.ui&&side.ui.seat)||{}; Object.keys(m).forEach(function(k){ if(!seat[k]||m[k].t>=seat[k].t) seat[k]=m[k]; }); });
+if(Object.keys(seat).length) ui.seat=seat;
 LOCAL_UI.forEach(function(k){ if(L.ui&&L.ui[k]!==undefined) ui[k]=L.ui[k]; else delete ui[k]; });
 return normalize({version:1,
 sessions:uni("sessions",function(x){return x.id;}),
