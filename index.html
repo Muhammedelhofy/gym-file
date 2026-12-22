@@ -3285,7 +3285,7 @@ sv.appendChild(pth); return sv;
 }
 function choiceBar(k){
 var list=OPTIONS[k]; if(!list||!list.length) return null;
-var ak=activeKey(k), rk=recKey(k), rec=recommendFor(k), open=optOpenKey===k, wrap=h("div",{class:"optpanel",id:"optPanel"});
+var ak=activeKey(k), rk=recKey(k), rec=recommendFor(k), wrap=h("div",{class:"optpanel",id:"optPanel"});
 var lc=lastChoiceFor(draft.planKey,k), differs=!!ALTS[k]&&ak!==rk&&!alreadyToday(k,rk);
 wrap.appendChild(h("div",{class:"kicker",style:"margin-bottom:6px"},"Exercise option"));
 wrap.appendChild(h("div",{class:"optcur",id:"optCur"},thumbEl(ak,true,true),
@@ -3296,6 +3296,12 @@ if(differs) wrap.appendChild(h("div",{class:"recnow",id:"recNow"},
 h("span",null,"Recommended now: ",h("b",null,EX[rk].name)),
 h("button",{class:"btn small",type:"button",id:"recSwitch",onclick:function(){draft.choice[k]=rk;touch();render("recSwitch");}},"Switch")));
 if(rec.reason) wrap.appendChild(h("div",{class:"recwrap"},h("p",{class:"recwhy",id:"recWhy"},rec.reason),infoBtn("rec","the recommendation")));
+return wrap;
+}
+/* directly under the set boxes: swap when the machine is taken */
+function switchBar(k){
+var list=OPTIONS[k]; if(!list||!list.length) return null;
+var ak=activeKey(k), rk=recKey(k), lc=lastChoiceFor(draft.planKey,k), open=optOpenKey===k, wrap=h("div",{class:"optpanel",id:"switchBar"});
 wrap.appendChild(h("button",{class:"optbtn",type:"button",id:"optToggle","aria-expanded":open?"true":"false","aria-controls":"optList",onclick:function(){
 optOpenKey=open?null:k; render("optToggle");
 }},h("span",null,"Equipment busy? Switch exercise"),chevIcon()));
@@ -3402,6 +3408,7 @@ sc.appendChild(h("h2",{class:"xtitle",id:"exTitle",tabindex:"-1"},ex.name));
 sc.appendChild(h("div",{class:"xtarget2 num"},n+" × "+it[2]+(it[3]?" · rest "+it[3]:"")));
 sc.appendChild(h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time"));
 sc.appendChild(setsBodyEl(it,k,ak,n,true));
+var sw=switchBar(k); if(sw) sc.appendChild(sw);
 sc.appendChild(setsControl(it,k,n));
 sc.appendChild(howPanel(k,ak));
 var isLast=exIdx>=total-1;
