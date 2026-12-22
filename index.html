@@ -333,6 +333,12 @@ details.corrow .cwrap{padding:0 16px 14px}
 .xscreen .ex-last{margin:4px 0 16px}
 .xlog .xtarget2{margin-top:6px}
 .xlog .xtarget2+.ex-last{margin:2px 0 0}
+.seatrow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.seatrow label{flex:none;color:var(--muted);font-size:.9rem}
+.seatrow input{flex:1;min-width:0}
+.myphoto{margin:10px 0}
+.myphoto img{display:block;width:100%;height:auto;border:1px solid rgba(var(--hud-rgb),.3)}
+.myphoto figcaption{color:var(--muted);font-size:.85rem;margin-top:2px}
 details.xhow{margin-top:14px}
 .xhow>summary{min-height:52px;padding:0 14px;border:1px solid rgba(var(--hud-rgb),.5);background:var(--surface2);font-size:1rem}
 .xscreen .imgs{gap:10px;margin:0 0 4px}
@@ -3387,9 +3393,29 @@ return body;
 }
 /* everything that is not logging sits behind one tap; it stays open across re-renders of the same exercise (e.g. after switching option) */
 var howOpenKey=null;
+/* machine settings (seat, pad...) typed by the user: this phone only, never part of the synced state */
+var SEATKEY="gymSeat_v1";
+function seatAll(){ try{ var o=JSON.parse(localStorage.getItem(SEATKEY)||"{}"); return o&&typeof o==="object"&&!Array.isArray(o)?o:{}; }catch(e){ return {}; } }
+function seatSet(key,v){ var o=seatAll(); v=String(v).trim().slice(0,60); if(v) o[key]=v; else delete o[key]; try{ localStorage.setItem(SEATKEY,JSON.stringify(o)); }catch(e){} }
+function seatLine(ak){
+if(!stationOf(ak)) return null;
+var v=seatAll()[ak];
+return h("div",{class:"seatrow"},h("label",{"for":"seatIn"},"Machine setting"),
+h("input",{type:"text",id:"seatIn",maxlength:"60",autocomplete:"off",placeholder:"e.g. Seat 4, back pad 2",value:typeof v==="string"?v:"",oninput:function(e){ seatSet(ak,e.target.value); }}));
+}
+/* own gym photos: exercise key -> file in img/my/ (e.g. chestPressMach:"chestPressMach.jpg") */
+var MY_PHOTOS={};
+function myPhoto(ak){
+var f=MY_PHOTOS[ak]; if(!f) return null;
+var im=h("img",{src:"img/my/"+f,alt:EX[ak].name+" at your gym",decoding:"async"});
+var fig=h("figure",{class:"myphoto"},im,h("figcaption",null,"Your machine"));
+im.addEventListener("error",function(){ fig.remove(); });
+return fig;
+}
 function howPanel(k,ak){
 var det=h("details",{class:"expl xhow",id:"howPanel"}), body=h("div",{class:"explain"});
 det.appendChild(h("summary",{id:"howToggle",onclick:function(){ howOpenKey=det.open?null:k; }},"How to do it"));
+var mp=myPhoto(ak); if(mp) body.appendChild(mp);
 body.appendChild(photoBlock(ak));
 var mc=chipsEl(muscles(ak)); if(mc) body.appendChild(mc);
 var cb=choiceBar(k); if(cb) body.appendChild(cb);
@@ -3407,6 +3433,7 @@ sc.appendChild(h("div",{class:"kicker"},"Exercise "+(exIdx+1)+" of "+total));
 sc.appendChild(h("h2",{class:"xtitle",id:"exTitle",tabindex:"-1"},ex.name));
 sc.appendChild(h("div",{class:"xtarget2 num"},n+" × "+it[2]+(it[3]?" · rest "+it[3]:"")));
 sc.appendChild(h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time"));
+var seat=seatLine(ak); if(seat) sc.appendChild(seat);
 sc.appendChild(setsBodyEl(it,k,ak,n,true));
 var sw=switchBar(k); if(sw) sc.appendChild(sw);
 sc.appendChild(setsControl(it,k,n));
