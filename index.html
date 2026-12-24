@@ -5090,6 +5090,7 @@ if(!bk.open) return;
 var exp=h("textarea",{id:"expText",readonly:true,"aria-label":"Backup text",rows:"4"},bk.expText);
 p.appendChild(h("div",{class:"titlerow"},h("h3",null,"Backup"),infoBtn("backup","backup and restore")));
 if(SYNC_ON) p.appendChild(h("div",{id:"syncBox"}));
+if(SW_ON&&window.caches){ p.appendChild(h("p",{class:"note",id:"offLine",role:"status",style:"margin:12px 0"},"")); paintOff(); }
 p.appendChild(h("p",{class:"note"},(SYNC_ON&&auth)?"Your data is saved in this browser and synced to your cloud account. You can still take a copy below.":"Your data is saved in this browser only. Take a copy now and then."));
 p.appendChild(exp);
 p.appendChild(h("div",{class:"row2",style:"margin-top:8px"},
@@ -6321,6 +6322,30 @@ document.addEventListener("visibilitychange",function(){ if(!document.hidden) pu
 document.addEventListener("visibilitychange",function(){ if(!document.hidden){ rescueOnResume(); maybeAutoSummary(); } });
 window.addEventListener("pageshow",function(){ rescueOnResume(); });
 initSync();
+/* ---------- opens without internet (sw.js keeps a copy of the app and the small photos on the phone) ---------- */
+var SW_ON=("serviceWorker" in navigator)&&window.isSecureContext&&/^http/.test(location.protocol);
+function offReady(){ /* resolves to: is the app saved, how many of the exercise photos are saved, how many there are */
+var ids={}, k; for(k in EX) if(EX[k].img) ids[EX[k].img]=1;
+var all=Object.keys(ids).length*2, base=new URL("./",location.href).href;
+return caches.open("gymfile-page-1").then(function(c){ return c.match(base); }).then(function(p){
+return caches.open("gymfile-img-1").then(function(c){ return c.keys(); }).then(function(ks){
+var n=ks.filter(function(q){ return q.url.indexOf(base+"img/")===0&&q.url.indexOf("/full/")<0&&ids[q.url.slice((base+"img/").length).replace(/_[01]\.jpg$/,"")]; }).length;
+return {app:!!p&&!!navigator.serviceWorker.controller,n:n,all:all};
+});
+});
+}
+function paintOff(){
+var el=$("offLine"); if(!el) return;
+offReady().then(function(o){
+el.textContent=!o.app?"Without internet: not ready yet. Keep the app open for a minute while online.":(o.n<o.all?"Without internet: the app opens. Photos saved so far: "+o.n+" of "+o.all+".":"Without internet: ready \u2713 The app and all photos are saved on this phone.");
+if((!o.app||o.n<o.all)&&bk.open){ clearTimeout(paintOff.t); paintOff.t=setTimeout(paintOff,2000); }
+},function(){ el.textContent=""; });
+}
+if(SW_ON){
+navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(function(){ return navigator.serviceWorker.ready; }).then(function(g){
+setTimeout(function(){ if(g.active&&navigator.onLine!==false) g.active.postMessage("warm"); },4000);
+}).then(null,function(){});
+}
 /* ---------- v11: cloud sync (plain fetch, no library) ---------- */
 function readAuth(){
 try{ var a=JSON.parse(localStorage.getItem(AKEY)||"null"); if(a&&a.access_token&&a.refresh_token&&a.uid) return a; }catch(e){}
