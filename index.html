@@ -2104,6 +2104,14 @@ function nowT(){ clockHi=Math.max(Date.now(),clockHi+1); return clockHi; }
 function keyOf(kind){ return (kind==="weighins"||kind==="waist"||kind==="daily")?"date":"id"; }
 /* one automatic copy of this phone's data, taken before the first run of the version that changed syncing */
 var PREKEY="gymPreSync_v1";
+/* what this tab last read or wrote per key (s state, d lifting draft, h home draft), so it notices when another tab saved something newer */
+var seenRaw={s:null,d:null,h:null}, storeBad={};
+function storePut(which,k,v){
+try{ localStorage.setItem(k,v); seenRaw[which]=v; if(storeBad[which]){ delete storeBad[which]; renderBanner(); } return true; }
+catch(e){ if(!storeBad[which]){ storeBad[which]=1; renderBanner(); } return false; }
+}
+/* whose data is on this phone (account id); stays after signing out */
+var OKEY="gymOwner_v1", ASIDE="gymAside_v1:";
 var state=load();
 function isOwner(){ return !!(state.ui&&state.ui.profile&&state.ui.profile.owner===true); }
 function needSetup(){ return !(state.ui&&state.ui.profile); }
@@ -2226,6 +2234,7 @@ function preCopy(){ try{ var p=JSON.parse(localStorage.getItem(PREKEY)||"null");
 function load(){
 var raw=null;
 try{ raw=localStorage.getItem(KEY); }catch(e){ storageOk=false; }
+seenRaw.s=raw;
 if(raw){
 try{
 var o=JSON.parse(raw);
@@ -2239,6 +2248,8 @@ var SUPA_BASE=SYNC_ON?SUPA_URL.replace(/\/+$/,""):"";
 var AKEY="gymAuth_v1";
 var LOCAL_UI=["tab","weighSnooze","backupSnooze","cardioLast","habitsOpen","waistSnooze"];
 var auth=SYNC_ON?readAuth():null;
+if(auth&&!rawGet(OKEY)) rawPut(OKEY,auth.uid);
+var myOwner=rawGet(OKEY);
 var sy={email:"",pw:"",showPw:false,busy:false,msg:"",kind:"ok",status:"idle",err:"",last:0,pending:false,running:false,again:false,out:false,chg:0,t:null,outT:null,promise:null,lastDue:false};
 function canon(v){
 if(Array.isArray(v)) return "["+v.map(canon).join(",")+"]";
@@ -2256,11 +2267,50 @@ var lastSig=sigOf(state);
 function persist(){
 if(resetting) return;
 if(!state.ui.profile){ renderBanner(); return; } /* first-run setup not finished: nothing is saved yet */
+if(tabForeign()) return;
 var sg=sigOf(state), changed=(sg!==lastSig);
 if(changed){ lastSig=sg; state.rev=Math.max(Date.now(),(state.rev||0)+1); }
-try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){ storageOk=false; }
+absorbDisk(); /* never overwrite what another tab saved */
+var ok=storePut("s",KEY,JSON.stringify(state));
 renderBanner();
 if(changed) syncNoteChange();
+return ok;
+}
+/* another tab changed the account or wiped the phone: this tab's data is out of date, so start fresh instead of writing it back */
+function tabForeign(){
+if(resetting) return true;
+if(rawGet(OKEY)===myOwner&&!(seenRaw.s&&storageOk&&rawGet(KEY)===null)) return false;
+resetting=true; setTimeout(function(){ location.reload(); },0); return true;
+}
+/* add what another tab saved to this tab's data; true if anything is new here */
+function absorbDisk(){
+var raw=rawGet(KEY), o; if(!raw||raw===seenRaw.s) return false;
+seenRaw.s=raw;
+try{ o=JSON.parse(raw); }catch(e){ return false; }
+if(!o||!Array.isArray(o.sessions)||!Array.isArray(o.measurements)) return false;
+var m=mergeStates(state,normalize(o)), sg;
+if(state.ui.mode&&((draft&&draftHasWork(draft))||(hdraft&&hCount(hdraft,false)>0))) m.ui.mode=state.ui.mode; /* a tab with an open workout stays on its screen */
+sg=sigOf(m);
+if(sg===sigOf(state)) return false;
+state=m; lastSig=sg; return true;
+}
+/* catch up with other tabs: saved data and the workout in progress */
+function pullTabs(quiet){
+if(resetting||!state.ui.profile||tabForeign()) return;
+var ch=absorbDisk(), a=readAuth(), d=rawGet(DKEY), hd=rawGet(HKEY);
+if(ch) syncNoteChange();
+if(a&&auth&&a.uid===auth.uid) auth=a;
+if(d!==seenRaw.d){ ch=true; draft=loadDraft(); finOpen=false; pendingSwitch=null; staleBanner=!!(draft&&countSets(draft,false)>0&&draft.date<today()); if(!draft){ stopRest(); todayView="list"; ensureDraft(); } }
+if(hd!==seenRaw.h){ ch=true; hdraft=hLoadDraft(); hFinOpen=false; hStale=!!(hdraft&&hCount(hdraft,false)>0&&hdraft.date<today()); if(!hdraft){ hView="list"; hdraft=hNew(); } }
+if(!ch) return;
+lastSaved=null; try{ var l=JSON.parse(rawGet(SKEY)||"null"); if(l&&typeof l==="object"&&typeof l.date==="string") lastSaved=l; }catch(e){}
+if(!quiet) render();
+}
+/* the save did not fit on the phone: take the workout back out and keep it open as a draft */
+function unsave(sess){
+state.sessions=state.sessions.filter(function(x){ return x.id!==sess.id; }); lastSig=sigOf(state);
+try{ window.scrollTo(0,0); }catch(e){}
+return null;
 }
 function tomb(kind,key){
 if(!state.deleted) state.deleted={sessions:[],measurements:[],weighins:[],cardio:[],foodlog:[],customFoods:[]};
@@ -2280,6 +2330,7 @@ var i=a.indexOf(String(key)); if(i>=0) a.splice(i,1);
 function renderBanner(){
 var b=$("banner"); b.textContent="";
 if(!storageOk) b.appendChild(h("div",{class:"banner",role:"status"},"Storage isn't working in this browser"));
+else if(storeBad.s||storeBad.d||storeBad.h) b.appendChild(h("div",{class:"banner",role:"alert",id:"fullBan"},"Not saved: this phone's storage is full. Keep the app open, free some space on the phone, then save again."));
 }
 /* ---------- domain ---------- */
 var draft=null;
@@ -2497,12 +2548,10 @@ if(names.length){ persist(); render(); notifyRescued(names,ids); }
 function ensureDraft(){ if(!draft) draft=newDraft(nextPlanKey()); else if(!draft.dateSet&&countSets(draft,false)===0&&draft.date!==today()) draft.date=today(); }
 /* ---------- persistent draft (gymDraft_v1) ---------- */
 function saveDraft(){
-if(!draft||!draft.dirty) return;
-try{
-localStorage.setItem(DKEY,JSON.stringify({planKey:draft.planKey,date:draft.date,dateSet:!!draft.dateSet,n:draft.n,sets:draft.sets,choice:draft.choice,corr:draft.corr,notes:draft.notes,cur:draft.cur||0,t:draft.t||0,extras:draft.extras,custom:draft.planKey==="custom"?draft.custom:undefined}));
-}catch(e){}
+if(!draft||!draft.dirty||resetting) return;
+storePut("d",DKEY,JSON.stringify({planKey:draft.planKey,date:draft.date,dateSet:!!draft.dateSet,n:draft.n,sets:draft.sets,choice:draft.choice,corr:draft.corr,notes:draft.notes,cur:draft.cur||0,t:draft.t||0,extras:draft.extras,custom:draft.planKey==="custom"?draft.custom:undefined}));
 }
-function clearDraftStore(){ try{ localStorage.removeItem(DKEY); }catch(e){} }
+function clearDraftStore(){ if(resetting) return; try{ localStorage.removeItem(DKEY); }catch(e){} seenRaw.d=null; }
 function touch(){
 if(!draft) return;
 var nowN=countSets(draft,false);
@@ -2528,6 +2577,7 @@ return {title:t||"My day",type:(c.type==="push"||c.type==="pull"||c.type==="legs
 function loadDraft(){
 var raw=null, o;
 try{ raw=localStorage.getItem(DKEY); }catch(e){ return null; }
+seenRaw.d=raw;
 if(!raw) return null;
 try{ o=JSON.parse(raw); }catch(e2){ return null; }
 if(!o||typeof o!=="object") return null;
@@ -3526,6 +3576,7 @@ root.appendChild(sc);
 }
 /* saves the current draft under its own date; returns the session or null when no set qualifies */
 function commitDraft(){
+pullTabs(true); if(resetting) return null; /* already saved in another tab? then there is nothing left to save here */
 var plan=planByKey(draft.planKey), sets={}, any=false, cnt=0, planned=0, incPf=!!draft.countPf;
 if(!plan) return null;
 plan.items.forEach(function(it){
@@ -3562,7 +3613,7 @@ if(xk.length) sess.extras=xk;
 if(cnt<planned) sess.partial=true;
 var nbf=nbFields(sess);
 state.sessions.push(sess);
-sortAll(state); persist();
+sortAll(state); if(!persist()) return unsave(sess);
 clearDraftStore(); stopRest(); staleBanner=false;
 lastSaved={at:Date.now(),id:sess.id,planKey:sess.planKey,name:sessShort(sess),date:sess.date,sets:cnt+xc,first:Object.keys(sets)[0]||null};
 if(nbf.nb) lastSaved.nb=nbf.nb; if(nbf.nbm) lastSaved.nbm=nbf.nbm;
@@ -3571,7 +3622,7 @@ return sess;
 }
 function saveSession(){
 var sess=commitDraft();
-if(!sess){ finOpen=true; render("finKeep"); return; }
+if(!sess){ if(resetting) return; finOpen=draftHasWork(draft); render(finOpen?"finKeep":null); if(storeBad.s) window.scrollTo(0,0); return; }
 finOpen=false;
 draft=newDraft(nextPlanKey());
 todayView="list";
@@ -3677,10 +3728,10 @@ if(!hdraft) hdraft=hNew();
 else if(!hdraft.dateSet&&hCount(hdraft,false)===0&&hdraft.date!==today()) hdraft.date=today();
 }
 function hSaveDraft(){
-if(!hdraft||!hdraft.dirty) return;
-try{ localStorage.setItem(HKEY,JSON.stringify({planKey:"home",date:hdraft.date,dateSet:!!hdraft.dateSet,n:hdraft.n,sets:hdraft.sets,notes:hdraft.notes,cur:hdraft.cur||0,t:hdraft.t||0})); }catch(e){}
+if(!hdraft||!hdraft.dirty||resetting) return;
+storePut("h",HKEY,JSON.stringify({planKey:"home",date:hdraft.date,dateSet:!!hdraft.dateSet,n:hdraft.n,sets:hdraft.sets,notes:hdraft.notes,cur:hdraft.cur||0,t:hdraft.t||0}));
 }
-function hClearStore(){ try{ localStorage.removeItem(HKEY); }catch(e){} }
+function hClearStore(){ if(resetting) return; try{ localStorage.removeItem(HKEY); }catch(e){} seenRaw.h=null; }
 function hTouch(){
 if(!hdraft) return;
 var nowN=hCount(hdraft,false);
@@ -3692,6 +3743,7 @@ hdraft.dirty=true; hdraft.resumed=false; hdraft.t=Date.now(); hSaveDraft();
 function hLoadDraft(){
 var raw=null, o;
 try{ raw=localStorage.getItem(HKEY); }catch(e){ return null; }
+seenRaw.h=raw;
 if(!raw) return null;
 try{ o=JSON.parse(raw); }catch(e2){ return null; }
 if(!o||typeof o!=="object") return null;
@@ -3792,6 +3844,7 @@ else { arm("hstalediscard"); render("staleDiscard"); }
 }},isArmed?"Tap again to discard":"Discard")));
 }
 function hCommit(){
+pullTabs(true); if(resetting) return null;
 var sets={}, cnt=0, planned=0, incPf=!!hdraft.countPf, corr=[];
 var oth=hOther(hdraft);
 HSLOTS.concat(oth).forEach(function(sl){
@@ -3813,7 +3866,7 @@ var sess={id:uid("s"),date:hdraft.date||today(),planKey:"home",sets:sets,correct
 if(cnt<planned) sess.partial=true;
 var nbf=nbFields(sess);
 state.sessions.push(sess);
-sortAll(state); persist();
+sortAll(state); if(!persist()) return unsave(sess);
 hClearStore(); hStale=false;
 lastSaved={at:Date.now(),id:sess.id,planKey:"home",name:homeName(),date:sess.date,sets:cnt,first:Object.keys(sets)[0]||null};
 if(nbf.nb) lastSaved.nb=nbf.nb; if(nbf.nbm) lastSaved.nbm=nbf.nbm;
@@ -3822,7 +3875,7 @@ return sess;
 }
 function hSaveSession(){
 var sess=hCommit();
-if(!sess){ hFinOpen=true; render("finKeep"); return; }
+if(!sess){ if(resetting) return; hFinOpen=hCount(hdraft,false)>0; render(hFinOpen?"finKeep":null); if(storeBad.s) window.scrollTo(0,0); return; }
 hFinOpen=false; hdraft=hNew(); hView="list";
 render(); window.scrollTo(0,0);
 }
@@ -6255,11 +6308,16 @@ hdraft=hLoadDraft();
 autoSaved=autoSaved.concat(rescueStaleHome(autoIds));
 hStale=!!(hdraft&&hCount(hdraft,false)>0&&hdraft.date<today());
 buildRestBar();
+if(auth&&needSetup()) su.step="signin"; /* just switched account: load it from the cloud first */
 persist();
 render();
 notifyRescued(autoSaved,autoIds);
 try{ history.replaceState({root:1},""); history.pushState(navState(),""); }catch(e){}
 maybeAutoSummary();
+window.addEventListener("storage",function(e){ if(!e.key||e.key===KEY||e.key===DKEY||e.key===HKEY||e.key===OKEY) pullTabs(); });
+window.addEventListener("focus",function(){ pullTabs(); });
+window.addEventListener("pageshow",function(){ pullTabs(); });
+document.addEventListener("visibilitychange",function(){ if(!document.hidden) pullTabs(); });
 document.addEventListener("visibilitychange",function(){ if(!document.hidden){ rescueOnResume(); maybeAutoSummary(); } });
 window.addEventListener("pageshow",function(){ rescueOnResume(); });
 initSync();
@@ -6289,6 +6347,7 @@ var refreshP=null;
 function refreshAuth(){
 if(refreshP) return refreshP;
 if(!auth) return Promise.reject({expired:true});
+var ra=readAuth(); if(ra&&ra.uid===auth.uid&&ra.refresh_token!==auth.refresh_token){ auth=ra; if(ra.expires_at-Date.now()>60000) return Promise.resolve(); } /* another tab already renewed the sign-in */
 refreshP=sbReq("/auth/v1/token?grant_type=refresh_token","POST",{refresh_token:auth.refresh_token},null).then(function(r){
 refreshP=null;
 if(r.ok&&r.json&&r.json.access_token){ setSession(r.json); return; }
@@ -6385,7 +6444,7 @@ if(row&&row.data&&typeof row.data==="object"){ try{ remote=normalize(clone(row.d
 if(remote){
 var merged=mergeStates(state,remote);
 if(sigOf(merged)!==sigOf(state)) applyMerged(merged);
-else if((merged.rev||0)!==(state.rev||0)){ state.rev=merged.rev; try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){} }
+else if((merged.rev||0)!==(state.rev||0)){ state.rev=merged.rev; if(!tabForeign()){ absorbDisk(); storePut("s",KEY,JSON.stringify(state)); } }
 }
 if(remote&&sigOf(state)===sigOf(remote)) return c0;
 var snap=clone(state);
@@ -6457,6 +6516,26 @@ var sd=$("syLineDot"); if(sd) sd.className="syncdot"+(dotState()?" "+dotState():
 }
 function syMsg(t,k){ sy.msg=t; sy.kind=k||"ok"; var m=$("syMsg"); if(m){ m.textContent=t||""; m.className="msg "+(sy.kind); } }
 var OFFLINE_MSG="Can't reach the server. Check your connection and try again.";
+/* a different person signs in: set this person's data aside on the phone, untouched, and bring back the other person's if it is here. Never mixes the two. */
+function switchAccount(from,to){
+var keys=[KEY,DKEY,HKEY,SKEY,PREKEY], mine={}, his=null, k;
+keys.forEach(function(k){ var v=rawGet(k); if(v!==null) mine[k]=v; });
+try{ his=JSON.parse(rawGet(ASIDE+to)||"null"); }catch(e){}
+var pack=JSON.stringify(mine);
+try{ localStorage.setItem(ASIDE+from,pack); if(localStorage.getItem(ASIDE+from)!==pack) throw 0; }catch(e){ try{ localStorage.removeItem(ASIDE+from); }catch(e2){} return false; }
+resetting=true;
+try{
+keys.forEach(function(k){ localStorage.removeItem(k); });
+if(his) for(k in his) if(keys.indexOf(k)>=0) localStorage.setItem(k,his[k]);
+localStorage.setItem(OKEY,to);
+}catch(e){
+keys.forEach(function(k){ rawPut(k,null); }); keys.forEach(function(k){ if(k in mine) rawPut(k,mine[k]); });
+rawPut(OKEY,from); if(rawGet(KEY)===(mine[KEY]||null)) rawPut(ASIDE+from,null);
+resetting=false; return false;
+}
+rawPut(ASIDE+to,null);
+return true;
+}
 function signIn(){
 if(sy.busy) return;
 var em=String(sy.email||"").trim().toLowerCase(), pw=String(sy.pw||"");
@@ -6466,6 +6545,13 @@ sy.email=em; sy.busy=true; sy.msg="Signing in…"; sy.kind="ok"; paintSync();
 sbReq("/auth/v1/token?grant_type=password","POST",{email:em,password:pw},null).then(function(r){
 sy.busy=false;
 if(r.ok&&r.json&&r.json.access_token&&r.json.user&&r.json.user.id){
+var nu=r.json.user.id, own=rawGet(OKEY);
+if(own&&own!==nu&&rawGet(KEY)!==null){
+sy.pw="";
+if(!switchAccount(own,nu)){ sy.msg="Not signed in: the phone's storage is full, so the other account's data can't be kept safe. Nothing was changed."; sy.kind="err"; paintSync("syPw"); return; }
+setSession(r.json,em); location.reload(); return;
+}
+rawPut(OKEY,nu); myOwner=nu;
 setSession(r.json,em);
 sy.pw=""; sy.showPw=false; sy.msg=""; sy.status="idle"; sy.pending=false; sy.last=0; sy.out=false;
 renderBackup("syNow"); paintStatus(); syncNow();
@@ -6501,7 +6587,7 @@ box.appendChild(h("div",{class:"sline",style:"margin-top:0"},h("span",{id:"sySta
 box.appendChild(h("div",{class:"srow2"},
 h("button",{class:"btn",type:"button",id:"syNow",onclick:function(){ syncNow(); }},"Sync now"),
 h("button",{class:"btn "+(sy.out?"armed":"danger"),type:"button",id:"syOut",onclick:signOutTap},sy.out?"Tap again to sign out":"Sign out")));
-box.appendChild(h("p",{class:"note",style:"margin:10px 0 0"},"Signing out keeps your data on this device."));
+box.appendChild(h("p",{class:"note",style:"margin:10px 0 0"},"Signing out keeps your data on this device. If someone else signs in here, your data is kept apart and comes back when you sign in again."));
 } else {
 box.appendChild(h("p",{class:"note"},isOwner()?"Sign in to keep your workouts in sync across your devices. Use the same email and password as your Family Wallet app.":"Sign in to keep your workouts safe in the cloud and on all your devices. Use the email and password you were given for this app."));
 box.appendChild(h("label",{class:"fld","for":"syEmail"},"Email"));
