@@ -2096,16 +2096,24 @@ var MEAL_IDS=["breakfast","lunch","post","dinner","snacks"];
 var DKINDS=["sessions","measurements","weighins","cardio","foodlog","customFoods","waist","daily"];
 var resetting=false;
 var su={step:1,goal:"cut",days:5,w:"",ib:false,bf:"",fk:"",mu:"",vi:"",sex:"",age:"",ht:"",err:{},top:""};
+/* edit times for sync: every entry you add, change or bring back gets a time (t), every removal too (delAt); the newest action wins.
+   nowT() is always later than any time already seen, so a phone with a slow clock can't lose its newest edit. */
+var clockHi=0;
+function seenT(v){ v=Math.floor(+v); if(!(v>0)) return 0; if(v>clockHi) clockHi=v; return v; }
+function nowT(){ clockHi=Math.max(Date.now(),clockHi+1); return clockHi; }
+function keyOf(kind){ return (kind==="weighins"||kind==="waist"||kind==="daily")?"date":"id"; }
+/* one automatic copy of this phone's data, taken before the first run of the version that changed syncing */
+var PREKEY="gymPreSync_v1";
 var state=load();
 function isOwner(){ return !!(state.ui&&state.ui.profile&&state.ui.profile.owner===true); }
 function needSetup(){ return !(state.ui&&state.ui.profile); }
 function profDays(){ var p=state.ui&&state.ui.profile; return (p&&p.owner!==true&&(p.days===3||p.days===4||p.days===5||p.days===6))?p.days:6; }
 function homeName(){ return isOwner()?"Home + Pelvic":"Home"; }
 function defaultState(){
-return {version:1,sessions:[],measurements:[],cardio:[],weighins:[],foodlog:[],customFoods:[],waist:[],daily:[],deleted:{sessions:[],measurements:[],weighins:[],cardio:[],foodlog:[],customFoods:[],waist:[],daily:[]},rev:0,ui:{tab:"today",mode:"lift",homeLen:"quick",cardioGoal:CARDIO_GOAL_CUT,goal:"cut",stepGoal:STEP_GOAL_CUT,goalsV2:true,stepsToCardio:false}};
+return {version:1,sessions:[],measurements:[],cardio:[],weighins:[],foodlog:[],customFoods:[],waist:[],daily:[],deleted:{sessions:[],measurements:[],weighins:[],cardio:[],foodlog:[],customFoods:[],waist:[],daily:[]},delAt:{},rev:0,ui:{tab:"today",mode:"lift",homeLen:"quick",cardioGoal:CARDIO_GOAL_CUT,goal:"cut",stepGoal:STEP_GOAL_CUT,goalsV2:true,stepsToCardio:false}};
 }
 function normalize(o){
-var s={version:1,sessions:[],measurements:[],cardio:[],weighins:[],foodlog:[],customFoods:[],waist:[],daily:[],deleted:{sessions:[],measurements:[],weighins:[],cardio:[],foodlog:[],customFoods:[],waist:[],daily:[]},rev:0,ui:{tab:"today",mode:"lift",homeLen:"quick",cardioGoal:CARDIO_GOAL_CUT,goal:"cut",stepGoal:STEP_GOAL_CUT,goalsV2:true,stepsToCardio:false}};
+var s={version:1,sessions:[],measurements:[],cardio:[],weighins:[],foodlog:[],customFoods:[],waist:[],daily:[],deleted:{sessions:[],measurements:[],weighins:[],cardio:[],foodlog:[],customFoods:[],waist:[],daily:[]},delAt:{},rev:0,ui:{tab:"today",mode:"lift",homeLen:"quick",cardioGoal:CARDIO_GOAL_CUT,goal:"cut",stepGoal:STEP_GOAL_CUT,goalsV2:true,stepsToCardio:false}};
 (o.sessions||[]).forEach(function(x){ if(x&&typeof x==="object"&&typeof x.date==="string"){ if(!x.id) x.id=uid("s"); s.sessions.push(x);} });
 (o.measurements||[]).forEach(function(x){ if(x&&typeof x==="object"&&typeof x.date==="string"){ if(!x.id) x.id=uid("m"); s.measurements.push(x);} });
 if(o.ui&&typeof o.ui.tab==="string") s.ui.tab=o.ui.tab;
@@ -2113,17 +2121,23 @@ if(o.deleted&&typeof o.deleted==="object") DKINDS.forEach(function(k){
 if(!Array.isArray(o.deleted[k])) return; var seen={};
 o.deleted[k].forEach(function(v){ v=String(v); if(v&&!seen[v]&&s.deleted[k].length<5000){ seen[v]=1; s.deleted[k].push(v); } });
 });
+if(o.delAt&&typeof o.delAt==="object") DKINDS.forEach(function(k){
+var src=o.delAt[k]; if(!src||typeof src!=="object") return;
+s.deleted[k].forEach(function(v){ var t=Object.prototype.hasOwnProperty.call(src,v)?seenT(src[v]):0; if(t){ if(!s.delAt[k]) s.delAt[k]={}; s.delAt[k][v]=t; } });
+});
+function keepT(e,x){ var t=seenT(x.t); if(t) e.t=t; return e; }
+s.sessions.concat(s.measurements).forEach(function(x){ seenT(x.t); });
 if(+o.rev>0) s.rev=Math.floor(+o.rev);
 if(Array.isArray(o.cardio)) o.cardio.forEach(function(x){
 if(!x||typeof x!=="object"||typeof x.date!=="string"||!parseIso(x.date)||!cardioType(x.type)) return;
 var mn=Math.round(+x.min); if(!(mn>0)) return;
 var ef=Math.round(+x.effort); if(!(ef>=1&&ef<=10)) ef=0;
-s.cardio.push({id:x.id?String(x.id):uid("c"),date:x.date,type:x.type,min:mn,effort:ef,detail:typeof x.detail==="string"?x.detail.slice(0,120):""});
+s.cardio.push(keepT({id:x.id?String(x.id):uid("c"),date:x.date,type:x.type,min:mn,effort:ef,detail:typeof x.detail==="string"?x.detail.slice(0,120):""},x));
 });
 if(Array.isArray(o.weighins)){ var wseen={}; o.weighins.forEach(function(x){
 if(!x||typeof x!=="object"||typeof x.date!=="string"||!parseIso(x.date)) return;
 var kg=+x.kg; if(!(kg>=20&&kg<=400)) return;
-var e={id:x.id?String(x.id):uid("w"),date:x.date,kg:Math.round(kg*100)/100};
+var e=keepT({id:x.id?String(x.id):uid("w"),date:x.date,kg:Math.round(kg*100)/100},x);
 if(wseen[x.date]!=null) s.weighins[wseen[x.date]]=e; else { wseen[x.date]=s.weighins.length; s.weighins.push(e); }
 }); }
 if(o.ui&&typeof o.ui.cardioGoal==="number"&&o.ui.cardioGoal>=0&&o.ui.cardioGoal<=1000) s.ui.cardioGoal=Math.round(o.ui.cardioGoal);
@@ -2162,7 +2176,7 @@ if(!x||typeof x!=="object"||typeof x.date!=="string"||!parseIso(x.date)||MEAL_ID
 var kc=+x.kcal, g=+x.g; if(!(kc>=0&&kc<=20000)) return; if(!(g>=0&&g<=20000)) g=0;
 var id=x.id?String(x.id):uid("f"); if(fseen[id]) return; fseen[id]=1;
 function nn(v){ v=+v; return (v>=0&&v<=20000)?Math.round(v*10)/10:0; }
-s.foodlog.push({id:id,date:x.date,meal:x.meal,food:String(x.food==null?"":x.food).slice(0,60),name:String(x.name==null?"":x.name).slice(0,80),g:Math.round(g*10)/10,kcal:Math.round(kc),p:nn(x.p),c:nn(x.c),f:nn(x.f)});
+s.foodlog.push(keepT({id:id,date:x.date,meal:x.meal,food:String(x.food==null?"":x.food).slice(0,60),name:String(x.name==null?"":x.name).slice(0,80),g:Math.round(g*10)/10,kcal:Math.round(kc),p:nn(x.p),c:nn(x.c),f:nn(x.f)},x));
 }); }
 if(Array.isArray(o.customFoods)){ var cseen={}; o.customFoods.forEach(function(x){
 if(!x||typeof x!=="object"||!Array.isArray(x.per100)||x.per100.length<4) return;
@@ -2170,7 +2184,7 @@ var nm=String(x.name==null?"":x.name).trim().slice(0,80); if(!nm) return;
 var v=[0,1,2,3].map(function(i){ var n=+x.per100[i]; return (n>=0&&n<=5000)?Math.round(n*10)/10:NaN; });
 if(v.some(function(n){ return isNaN(n); })) return;
 var id=x.id?String(x.id):uid("cf"); if(cseen[id]) return; cseen[id]=1;
-s.customFoods.push({id:id,name:nm,per100:v});
+s.customFoods.push(keepT({id:id,name:nm,per100:v},x));
 }); }
 if(o.ui&&+o.ui.milkKcal>0) s.ui.milkKcal=+o.ui.milkKcal;
 if(o.ui&&typeof o.ui.lastBackup==="string"&&parseIso(o.ui.lastBackup)) s.ui.lastBackup=o.ui.lastBackup;
@@ -2178,7 +2192,7 @@ if(o.ui&&typeof o.ui.backupSnooze==="string"&&parseIso(o.ui.backupSnooze)) s.ui.
 if(Array.isArray(o.waist)){ var wsn={}; o.waist.forEach(function(x){
 if(!x||typeof x!=="object"||typeof x.date!=="string"||!parseIso(x.date)) return;
 var cm=+x.cm; if(!(cm>=20&&cm<=300)) return;
-var e={id:x.id?String(x.id):uid("wa"),date:x.date,cm:Math.round(cm*10)/10};
+var e=keepT({id:x.id?String(x.id):uid("wa"),date:x.date,cm:Math.round(cm*10)/10},x);
 if(wsn[x.date]!=null) s.waist[wsn[x.date]]=e; else { wsn[x.date]=s.waist.length; s.waist.push(e); }
 }); }
 if(Array.isArray(o.daily)){ var dsn={}; o.daily.forEach(function(x){
@@ -2186,7 +2200,7 @@ if(!x||typeof x!=="object"||typeof x.date!=="string"||!parseIso(x.date)) return;
 var w=Math.floor(+x.water); if(!(w>=0&&w<=40)) w=0;
 var sl=(x.sleepH==null||x.sleepH==="")?null:+x.sleepH; if(!(sl>=0&&sl<=14)) sl=null; else if(sl!=null) sl=Math.round(sl*100)/100;
 var st=(x.steps==null||x.steps==="")?null:Math.round(+x.steps); if(!(st>=0&&st<=200000)) st=null;
-var e={date:x.date,water:w,creatine:x.creatine===true,sleepH:sl,steps:st,t:(+x.t>0)?Math.round(+x.t):0};
+var e={date:x.date,water:w,creatine:x.creatine===true,sleepH:sl,steps:st,t:seenT(x.t)};
 if(x.ft&&typeof x.ft==="object"){ var ft={}, any=false; ["water","creatine","sleepH","steps"].forEach(function(k){ if(+x.ft[k]>0){ ft[k]=Math.round(+x.ft[k]); any=true; } }); if(any) e.ft=ft; }
 if(dsn[x.date]!=null) s.daily[dsn[x.date]]=mergeDaily(s.daily[dsn[x.date]],e); else { dsn[x.date]=s.daily.length; s.daily.push(e); }
 }); }
@@ -2207,13 +2221,15 @@ if(s.weighins) s.weighins.sort(function(a,b){return a.date<b.date?-1:a.date>b.da
 if(s.waist) s.waist.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
 if(s.daily) s.daily.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
 }
+function keepPreCopy(o,raw){ try{ if(o.sessions.length&&!localStorage.getItem(PREKEY)) localStorage.setItem(PREKEY,JSON.stringify({at:today(),data:raw})); }catch(e){} }
+function preCopy(){ try{ var p=JSON.parse(localStorage.getItem(PREKEY)||"null"); return (p&&typeof p.data==="string"&&parseIso(p.at))?p:null; }catch(e){ return null; } }
 function load(){
 var raw=null;
 try{ raw=localStorage.getItem(KEY); }catch(e){ storageOk=false; }
 if(raw){
 try{
 var o=JSON.parse(raw);
-if(o&&Array.isArray(o.sessions)&&Array.isArray(o.measurements)){ var ns=normalize(o); if(!ns.ui.profile) ns.ui.profile={owner:true}; return ns; }
+if(o&&Array.isArray(o.sessions)&&Array.isArray(o.measurements)){ keepPreCopy(o,raw); var ns=normalize(o); if(!ns.ui.profile) ns.ui.profile={owner:true}; return ns; }
 }catch(e2){}
 }
 return defaultState();
@@ -2234,7 +2250,7 @@ var ui={}, d={}, k;
 for(k in (s.ui||{})) if(LOCAL_UI.indexOf(k)<0) ui[k]=s.ui[k];
 DKINDS.forEach(function(n){ d[n]=((s.deleted||{})[n]||[]).slice().sort(); });
 function byKey(a,f){ return (a||[]).slice().sort(function(x,y){ var p=String(x[f]),q=String(y[f]); return p<q?-1:p>q?1:0; }); }
-return canon({s:byKey(s.sessions,"id"),m:byKey(s.measurements,"id"),c:byKey(s.cardio,"id"),w:byKey(s.weighins,"date"),f:byKey(s.foodlog,"id"),cf:byKey(s.customFoods,"id"),wa:byKey(s.waist,"date"),dl:byKey(s.daily,"date"),d:d,u:ui});
+return canon({s:byKey(s.sessions,"id"),m:byKey(s.measurements,"id"),c:byKey(s.cardio,"id"),w:byKey(s.weighins,"date"),f:byKey(s.foodlog,"id"),cf:byKey(s.customFoods,"id"),wa:byKey(s.waist,"date"),dl:byKey(s.daily,"date"),d:d,da:s.delAt||{},u:ui});
 }
 var lastSig=sigOf(state);
 function persist(){
@@ -2250,8 +2266,14 @@ function tomb(kind,key){
 if(!state.deleted) state.deleted={sessions:[],measurements:[],weighins:[],cardio:[],foodlog:[],customFoods:[]};
 if(!state.deleted[kind]) state.deleted[kind]=[];
 key=String(key); if(state.deleted[kind].indexOf(key)<0) state.deleted[kind].push(key);
+if(!state.delAt) state.delAt={}; if(!state.delAt[kind]) state.delAt[kind]={};
+state.delAt[kind][key]=nowT();
 }
+/* mark an entry as just added, changed or brought back */
+function stamp(kind,key){ var f=keyOf(kind); (state[kind]||[]).forEach(function(x){ if(String(x[f])===String(key)) x.t=nowT(); }); }
 function untomb(kind,key){
+stamp(kind,key);
+var da=state.delAt&&state.delAt[kind]; if(da){ delete da[String(key)]; if(!Object.keys(da).length) delete state.delAt[kind]; }
 var a=state.deleted&&state.deleted[kind]; if(!a) return;
 var i=a.indexOf(String(key)); if(i>=0) a.splice(i,1);
 }
@@ -4427,7 +4449,7 @@ wfReset();
 render("wSave");
 snack(fmtKg(kg)+" kg saved"+(prev?" (replaced "+fmtKg(prev.kg)+")":""),function(){
 var i=-1; state.weighins.forEach(function(x,j){ if(x.id===e.id) i=j; });
-if(i>=0){ if(prev) state.weighins[i]=prev; else { state.weighins.splice(i,1); tomb("weighins",e.date); } }
+if(i>=0){ if(prev){ state.weighins[i]=prev; stamp("weighins",prev.date); } else { state.weighins.splice(i,1); tomb("weighins",e.date); } }
 sortAll(state); persist(); render();
 },function(){ return state.weighins.some(function(x){ return x.id===e.id; }); });
 }
@@ -4644,7 +4666,7 @@ g=Math.min(5000,r1(g));
 var f=foodByKey(e.food);
 if(f){ var v=f.v; e.kcal=Math.round(g*v[0]/100); e.p=r1(g*v[1]/100); e.c=r1(g*v[2]/100); e.f=r1(g*v[3]/100); }
 else { var k=g/e.g; e.kcal=Math.round(e.kcal*k); e.p=r1(e.p*k); e.c=r1(e.c*k); e.f=r1(e.f*k); }
-e.g=g; persist(); foodRerender(focusId);
+e.g=g; stamp("foodlog",e.id); persist(); foodRerender(focusId);
 }
 function atePlanned(mealId,planIdx){
 var items=MEALS[planIdx].items, date=foodDay();
@@ -5041,6 +5063,8 @@ rd.onload=function(){ reviewImport(String(rd.result||"")); };
 rd.onerror=function(){ bk.msg="Couldn't read the file."; bk.kind="err"; renderBackup(); };
 rd.readAsText(f);
 }}));
+var pre=preCopy();
+if(pre) p.appendChild(h("button",{class:"btn block",id:"impPre",type:"button",style:"margin-top:10px",onclick:function(){ reviewImport(pre.data); }},"Use the automatic copy from "+fmtDate(pre.at)));
 p.appendChild(h("button",{class:"btn block",id:"impReview",type:"button",style:"margin-top:10px",onclick:function(){reviewImport($("impText").value);}},"Review data"));
 if(bk.pending){
 var c=summarize(bk.pending);
@@ -5052,6 +5076,8 @@ if(!state.ui.profile) state.ui.profile=prevSt.ui.profile||{owner:true};
 [["sessions","id"],["measurements","id"],["cardio","id"],["weighins","date"],["foodlog","id"],["customFoods","id"],["waist","date"],["daily","date"]].forEach(function(kk){
 var have={}; (state[kk[0]]||[]).forEach(function(x){ have[x[kk[1]]]=1; });
 (prevSt[kk[0]]||[]).forEach(function(x){ if(!have[x[kk[1]]]) tomb(kk[0],x[kk[1]]); });
+/* restored entries are the newest action: older removals or edits in the cloud must not undo the restore */
+(state[kk[0]]||[]).forEach(function(x){ untomb(kk[0],x[kk[1]]); if(kk[0]==="daily") x.ft={water:x.t,creatine:x.t,sleepH:x.t,steps:x.t}; });
 });
 persist();
 bk.pending=null; bk.armed=false; bk.impText=""; bk.msg="Data replaced ✓"; bk.kind="ok";
@@ -5554,8 +5580,8 @@ return out;
 }
 function dailyFor(d){ for(var i=0;i<state.daily.length;i++) if(state.daily[i].date===d) return state.daily[i]; return null; }
 function dailyEdit(field,val){
-var d=today(), e=dailyFor(d), t=Date.now();
-if(!e){ e={date:d,water:0,creatine:false,sleepH:null,steps:null,t:0}; state.daily.push(e); untomb("daily",d); sortAll(state); }
+var d=today(), e=dailyFor(d), t=nowT();
+if(!e){ e={date:d,water:0,creatine:false,sleepH:null,steps:null,t:0}; state.daily.push(e); untomb("daily",d); sortAll(state); t=nowT(); }
 e[field]=val; e.t=t; if(!e.ft) e.ft={}; e.ft[field]=t;
 persist();
 }
@@ -5799,7 +5825,7 @@ waReset();
 render("wcSave");
 snack(fmtCm(cm)+" cm saved"+(prev?" (replaced "+fmtCm(prev.cm)+")":""),function(){
 var i=-1; state.waist.forEach(function(x,j){ if(x.id===e.id) i=j; });
-if(i>=0){ if(prev) state.waist[i]=prev; else { state.waist.splice(i,1); tomb("waist",e.date); } }
+if(i>=0){ if(prev){ state.waist[i]=prev; stamp("waist",prev.date); } else { state.waist.splice(i,1); tomb("waist",e.date); } }
 sortAll(state); persist(); render();
 },function(){ return state.waist.some(function(x){ return x.id===e.id; }); });
 }
@@ -6291,27 +6317,36 @@ var seen=Object.create(null), a=[];
 [(L.deleted||{})[k],(R.deleted||{})[k]].forEach(function(l){ (l||[]).forEach(function(v){ if(!seen[v]){ seen[v]=1; a.push(v); } }); });
 del[k]=a;
 });
+/* newest removal time per key */
+var delAt={};
+DKINDS.forEach(function(k){ var m={}; [L,R].forEach(function(S){ var a=(S.delAt||{})[k]||{}; Object.keys(a).forEach(function(v){ if(!(m[v]>=a[v])) m[v]=a[v]; }); }); delAt[k]=m; });
+/* added, changed or brought back after the removal: the entry stays and the removal is dropped */
+function alive(kind,x){ return +x.t>0&&+x.t>(delAt[kind][String(x[keyOf(kind)])]||0); }
+function dropDel(kind,back){ if(back.length) del[kind]=del[kind].filter(function(v){ return back.indexOf(v)<0; }); }
 function uni(kind,keyf){
 var tm=Object.create(null); del[kind].forEach(function(v){ tm[v]=1; });
-var map=Object.create(null), order=[];
+var map=Object.create(null), order=[], back=[];
 [older,newer].forEach(function(side){ (side[kind]||[]).forEach(function(x){
-var k=keyf(x); if(tm[k]) return;
+var k=keyf(x); if(tm[k]){ if(!alive(kind,x)) return; back.push(String(k)); }
 if(!(k in map)) order.push(k);
+else if((+map[k].t||0)>(+x.t||0)) return; /* keep the newer edit */
 map[k]=x;
 }); });
+dropDel(kind,back);
 return order.map(function(k){ return map[k]; });
 }
 function uniDaily(){
 var tm=Object.create(null); del.daily.forEach(function(v){ tm[v]=1; });
-var map=Object.create(null), order=[];
+var map=Object.create(null), order=[], back=[];
 [older,newer].forEach(function(side){ (side.daily||[]).forEach(function(x){
-if(tm[x.date]) return;
+if(tm[x.date]){ if(!alive("daily",x)) return; back.push(x.date); }
 if(!(x.date in map)){ order.push(x.date); map[x.date]=x; } else map[x.date]=mergeDaily(map[x.date],x);
 }); });
+dropDel("daily",back);
 return order.map(function(k){ return map[k]; });
 }
 var ms=uni("measurements",function(x){return x.id;}), mseen=Object.create(null);
-ms=ms.filter(function(x){ var c=Object.assign({},x); delete c.id; var ck=canon(c); if(mseen[ck]) return false; mseen[ck]=1; return true; });
+ms=ms.filter(function(x){ var c=Object.assign({},x); delete c.id; delete c.t; var ck=canon(c); if(mseen[ck]) return false; mseen[ck]=1; return true; });
 var ui=Object.assign({},newer.ui);
 if(!ui.profile&&older.ui&&older.ui.profile) ui.profile=older.ui.profile;
 if(!ui.program&&older.ui&&older.ui.program) ui.program=older.ui.program;
@@ -6328,7 +6363,7 @@ foodlog:uni("foodlog",function(x){return x.id;}),
 customFoods:uni("customFoods",function(x){return x.id;}),
 waist:uni("waist",function(x){return x.date;}),
 daily:uniDaily(),
-deleted:del,rev:Math.max(L.rev||0,R.rev||0),ui:ui});
+deleted:del,delAt:delAt,rev:Math.max(L.rev||0,R.rev||0),ui:ui});
 }
 function softRender(){
 var a=document.activeElement, v=$("view");
