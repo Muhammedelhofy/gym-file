@@ -2270,7 +2270,8 @@ return null;
 function nextPlanKey(){
 var ap=activePlan(), i, j;
 for(i=state.sessions.length-1;i>=0;i--){
-var pk=state.sessions[i].planKey;
+var pk=state.sessions[i].planKey, xs=state.sessions[i].extras, sk=Object.keys(state.sessions[i].sets||{});
+if(Array.isArray(xs)&&sk.length&&sk.every(function(k){ return xs.indexOf(k)>=0; })) continue; /* only extras were done: this day is still to do */
 for(j=0;j<ap.length;j++) if(ap[j].key===pk) return ap[(j+1)%ap.length].key;
 }
 return ap[0].key;
@@ -2515,7 +2516,9 @@ if(o.sets&&typeof o.sets==="object") for(var k2 in o.sets){
 if(!Array.isArray(o.sets[k2])) continue;
 d.sets[k2]=o.sets[k2].slice(0,20).map(function(r){
 r=r&&typeof r==="object"?r:{};
-return {kg:r.kg==null?"":String(r.kg),reps:r.reps==null?"":String(r.reps),done:!!r.done,pf:!!r.pf&&!r.done};
+var o2={kg:r.kg==null?"":String(r.kg),reps:r.reps==null?"":String(r.reps),done:!!r.done,pf:!!r.pf&&!r.done};
+if(typeof r.x==="string"&&Object.prototype.hasOwnProperty.call(EX,r.x)) o2.x=r.x;
+return o2;
 });
 }
 if(o.choice&&typeof o.choice==="object") for(var k4 in o.choice){ var nc=normChoice(k4,o.choice[k4]); if(nc&&(ALTS[k4]||OPTIONS[k4])) d.choice[k4]=nc; }
@@ -2537,7 +2540,29 @@ d.prevN=countSets(d,false);
 if(!d.dateSet&&d.prevN===0) d.date=today();
 return d;
 }
-function nFor(it,d){ d=d||draft; return d.n[it[0]]!=null?d.n[it[0]]:it[1]; }
+/* a logged row: ticked, or typed in by hand (untouched suggested numbers don't count). Logged rows are never cut off by a lower set count. */
+function isReal(r){ return !!r&&(r.done||!r.pf)&&num(r.reps)>0; }
+function realLen(rows){ var n=(rows||[]).length; while(n>0&&!isReal(rows[n-1])) n--; return n; }
+function nFor(it,d){ d=d||draft; return Math.max(d.n[it[0]]!=null?d.n[it[0]]:it[1],realLen(d.sets[it[0]])); }
+function extraN(e,d){ return Math.max(e.n,realLen((d||draft).sets[e.k])); }
+function keepMsg(n){ navToast("Set "+n+" is logged, so it stays. Untick it first to remove it."); }
+/* caption under a suggested (not ticked) row */
+function pfCap(r,ph,prev){
+if(ph&&num(r.reps)===+ph.reps&&(r.kg===undefined||(num(r.kg)||0)===(+ph.kg||0))) return "Last time \u2014 tap \u2713 when done";
+if(prev&&prev.done&&!prev.x&&prev.reps===r.reps&&prev.kg===r.kg) return "Same as set above \u2014 tap \u2713 when done";
+return ph?"Not ticked \u2014 tap \u2713 when done":"Target \u2014 tap \u2713 when done";
+}
+/* switch slot k to another exercise: logged sets stay with the exercise they were done on (row.x), the other rows start fresh */
+function switchTo(k,key){
+var old=activeKey(k); if(old===key) return;
+draft.sets[k]=(draft.sets[k]||[]).map(function(r){
+if(!isReal(r)) return {kg:"",reps:"",done:false};
+if(!r.x) r.x=old;
+if(r.x===key) delete r.x;
+return r;
+});
+draft.choice[k]=key; touch();
+}
 function rowsFor(k,n){
 var rows=draft.sets[k]=draft.sets[k]||[];
 for(var i=0;i<n;i++) if(!rows[i]) rows[i]={kg:"",reps:"",done:false};
@@ -2549,7 +2574,13 @@ for(var i=0;i<n;i++) if(rows[i]&&rows[i].done) c++;
 return c;
 }
 /* sets with reps>0 in draft d; rows still showing untouched last-time numbers (pf) count only when incPf */
-function countSets(d,incPf){
+function countSets(d,incPf){ return countMain(d,incPf)+countExtras(d,incPf); }
+function countExtras(d,incPf){
+var c=0; if(!d||!planFor(d)) return 0;
+(d.extras||[]).forEach(function(e){ (d.sets[e.k]||[]).slice(0,extraN(e,d)).forEach(function(r){ if(r&&(incPf||!(r.pf&&!r.done))&&num(r.reps)>0) c++; }); });
+return c;
+}
+function countMain(d,incPf){
 var plan=d&&planFor(d), c=0; if(!plan) return 0;
 plan.items.forEach(function(it){
 var rows=d.sets[it[0]]||[], n=nFor(it,d);
@@ -2907,10 +2938,10 @@ function openFinish(){
 finOpen=true; render(loggedSets()>0?"finSave":"finKeep"); scrollToEl($("finPanel"));
 }
 function finPanel(){
-var base=countSets(draft,false), pfn=pfSets(), lg=base+(draft.countPf?pfn:0), pl=plannedSets(), ok=lg>0, partial=lg<pl;
+var inc=!!draft.countPf, pfn=pfSets(), lg=countMain(draft,inc), xn=countExtras(draft,inc), pl=plannedSets(), ok=lg+xn>0, partial=lg<pl;
 var box=h("div",{class:"finpanel",id:"finPanel",role:"group","aria-label":"Finish workout"},
 h("div",{class:"kicker"},"Finish workout"),
-ok?h("p",{class:"fp-sum num",id:"finSum"},"Logged: "+lg+" of "+pl+" sets")
+ok?h("p",{class:"fp-sum num",id:"finSum"},"Logged: "+lg+" of "+pl+" sets"+(xn>0?" + "+xn+" extra":""))
 :h("p",{class:"fp-sum",id:"finSum"},"Log at least one set first."),
 pfn>0?h("div",{class:"pfwarn",id:"pfWarn"},
 h("p",{class:"fp-pf"},pfn+(pfn===1?" set still shows":" sets still show")+" suggested numbers but "+(pfn===1?"wasn't":"weren't")+" ticked"),
@@ -3159,7 +3190,8 @@ draft.extras.splice(i,1); delete draft.sets[k]; touch(); render("addExtra");
 if(had){ var aft=draft; snack("Extra removed",function(){ undoLift(snap); render(); },function(){return draft===aft;}); }
 }
 function setExtraN(e,v){
-e.n=v; if(draft.sets[e.k]) draft.sets[e.k].length=Math.min(draft.sets[e.k].length,v);
+e.n=v; var rl=realLen(draft.sets[e.k]); if(rl>v) keepMsg(rl);
+if(draft.sets[e.k]) draft.sets[e.k].length=Math.min(draft.sets[e.k].length,Math.max(v,rl));
 touch(); render("xs-"+e.k+"-"+v);
 }
 function extrasSection(plan){
@@ -3176,7 +3208,7 @@ sec.appendChild(sr);
 }
 draft.extras.forEach(function(e){
 var k=e.k, en=extraEntry(draft.planKey,k)||[k,e.n,"10-15","60-90 s"];
-var card=exCard(k,e.n+" × "+en[2]+(en[3]?" · "+en[3]+" rest":""),{id:"xr-"+k,body:setsBodyEl(en,k,k,e.n,false)});
+var card=exCard(k,e.n+" × "+en[2]+(en[3]?" · "+en[3]+" rest":""),{id:"xr-"+k,body:setsBodyEl(en,k,k,extraN(e),false)});
 sec.appendChild(h("div",{class:"xextra"},card,
 h("div",{class:"xctl"},
 h("span",{class:"setslbl"},"Sets:"),
@@ -3305,7 +3337,7 @@ h("div",{class:"optname"},EX[ak].name),
 h("div",{class:"optbadges"},optLabel(k,ak)?eqTag(optLabel(k,ak)):null,!differs&&ak===rk&&ALTS[k]?h("span",{class:"segrec"},"Recommended"):null,lc&&ak===lc?h("span",{class:"seglast"},"Same as last time"):null))));
 if(differs) wrap.appendChild(h("div",{class:"recnow",id:"recNow"},
 h("span",null,"Recommended now: ",h("b",null,EX[rk].name)),
-h("button",{class:"btn small",type:"button",id:"recSwitch",onclick:function(){draft.choice[k]=rk;touch();render("recSwitch");}},"Switch")));
+h("button",{class:"btn small",type:"button",id:"recSwitch",onclick:function(){switchTo(k,rk);render("recSwitch");}},"Switch")));
 if(rec.reason) wrap.appendChild(h("div",{class:"recwrap"},h("p",{class:"recwhy",id:"recWhy"},rec.reason),infoBtn("rec","the recommendation")));
 return wrap;
 }
@@ -3322,7 +3354,7 @@ list.forEach(function(o){
 var key=o[0], isCur=key===ak, dup=!isCur&&alreadyToday(k,key);
 ul.appendChild(h("button",{class:"optrow",type:"button","data-key":key,disabled:dup,"aria-pressed":isCur?"true":"false",onclick:function(){
 optOpenKey=null;
-if(!isCur){ draft.choice[k]=key; touch(); }
+if(!isCur) switchTo(k,key);
 render("optToggle");
 }},thumbEl(key,true,true),
 h("span",{class:"optmain"},
@@ -3338,17 +3370,17 @@ function setsBodyEl(it,k,ak,n,withCount){
 var ex=EX[ak], rows=rowsFor(k,n), last=lastFor(ak);
 var body=h("div",{class:"sets"});
 if(last) body.appendChild(h("button",{class:"btn small samebtn",type:"button",id:"sameLast",onclick:function(){
-for(var q=0;q<n;q++){ var lr=last[Math.min(q,last.length-1)], rr=rows[q]; rr.kg=lr.kg>0?fmtNum(lr.kg):""; rr.reps=String(lr.reps); rr.pf=!rr.done; }
+for(var q=0;q<n;q++){ var lr=last[Math.min(q,last.length-1)], rr=rows[q]; if(rr.done||rr.x) continue; rr.kg=lr.kg>0?fmtNum(lr.kg):""; rr.reps=String(lr.reps); rr.pf=!rr.done; }
 touch(); render("sameLast");
 }},"Same as last time"));
 body.appendChild(h("div",{class:"srow x hd"},h("span",null,"Set"),h("span",null,"kg"),h("span",null,"reps"),h("span",{"aria-hidden":"true"},"\u2713")));
 for(var i=0;i<n;i++){
 (function(i){
-var r=rows[i], ph=last?last[Math.min(i,last.length-1)]:null, rowEl, capEl;
+var r=rows[i], ph=last&&!r.x?last[Math.min(i,last.length-1)]:null, rowEl, capEl;
 var low0=lowReps(it[2]);
 if(!r.done&&r.kg===""&&r.reps===""&&ph){ r.kg=ph.kg>0?fmtNum(ph.kg):""; r.reps=String(ph.reps); r.pf=true; }
 else if(!r.done&&!ph&&r.kg===""&&r.reps===""&&low0>0){ r.reps=String(low0); r.pf=true; }
-function clearPf(){ r.pf=false; if(rowEl) rowEl.classList.remove("pf"); if(capEl) capEl.hidden=true; }
+function clearPf(){ r.pf=false; if(rowEl) rowEl.classList.remove("pf"); if(capEl&&!r.x) capEl.hidden=true; }
 var isPf=!!(r.pf&&!r.done);
 var kgIn=h("input",{type:"number",inputmode:"decimal",step:"any",class:"cell",id:"kg-"+k+"-"+i,"aria-label":ex.name+" set "+(i+1)+" kg",
 placeholder:ph?fmtNum(ph.kg):"",value:r.kg,oninput:function(e){r.kg=e.target.value;clearPf();touch();}});
@@ -3364,7 +3396,13 @@ function sb(txt,lab,field,d,input,id){ return h("button",{class:"stbtn",type:"bu
 rowEl=h("div",{class:"srow x"+(r.done?" isdone":"")+(isPf?" pf":"")},
 h("span",{class:"sn num"},i+1),kgIn,repsIn,
 h("button",{class:"dbtn",type:"button",id:"done-"+k+"-"+i,"aria-pressed":r.done?"true":"false","aria-label":"Mark set "+(i+1)+" done",onclick:function(){
-if(r.done){ r.done=false; touch(); render("done-"+k+"-"+i); return; }
+if(r.done){
+var was=r.x;
+if(was){ var us=snapLift(); rows[i]={kg:"",reps:"",done:false}; } else { r.done=false; r.pf=true; } /* unticked = not logged */
+touch(); render("done-"+k+"-"+i);
+if(was){ var ud=draft; snack(EX[was].name+": set removed",function(){ undoLift(us); render("done-"+k+"-"+i); },function(){return draft===ud;}); }
+return;
+}
 var snap=snapLift();
 if(!(num(r.reps)>0)){
 var low=parseInt(it[2],10);
@@ -3373,7 +3411,7 @@ r.reps=String(ph?ph.reps:(low>0?low:1));
 if(isNaN(num(r.kg))&&ph) r.kg=fmtNum(ph.kg);
 r.done=true; r.pf=false;
 var nx=rows[i+1];
-if(i+1<n&&nx&&!nx.done&&(nx.pf||(nx.kg===""&&nx.reps===""))){ nx.kg=r.kg; nx.reps=r.reps; nx.pf=true; }
+if(!r.x&&i+1<n&&nx&&!nx.done&&(nx.pf||(nx.kg===""&&nx.reps===""))){ nx.kg=r.kg; nx.reps=r.reps; nx.pf=true; }
 touch();
 startRest(restSecs(it[3]));
 render("done-"+k+"-"+i);
@@ -3381,8 +3419,8 @@ var aft=draft;
 snack("Set "+(i+1)+" ticked"+(loggedSets()===1?" · tap Finish → Save at the end to keep this day":""),function(){ undoLift(snap,true); render("done-"+k+"-"+i); },function(){return draft===aft;});
 }},"\u2713"));
 body.appendChild(rowEl);
-capEl=h("div",{class:"pfcap"},ph?"Last time \u2014 tap \u2713 when done":(i>0&&rows[i-1].done?"Same as set above \u2014 tap \u2713 when done":"Target \u2014 tap \u2713 when done"));
-if(!isPf) capEl.hidden=true;
+capEl=h("div",{class:"pfcap"},r.x?"Done on: "+EX[r.x].name:pfCap(r,ph,rows[i-1]));
+if(!isPf&&!r.x) capEl.hidden=true;
 body.appendChild(capEl);
 body.appendChild(h("div",{class:"srow x stp"+(r.done?" isdone":"")},
 h("span",null),
@@ -3393,7 +3431,7 @@ h("span",null)));
 }
 if(withCount) body.appendChild(h("div",{class:"setbtns"},
 h("button",{class:"btn small",type:"button",id:"add-"+k,onclick:function(){draft.n[k]=n+1;touch();render("add-"+k);}},"+ Set"),
-h("button",{class:"btn small",type:"button",id:"rem-"+k,disabled:n<=1,onclick:function(){if(n>1){draft.n[k]=n-1;if(draft.sets[k]) draft.sets[k].length=Math.min(draft.sets[k].length,n-1);touch();render("rem-"+k);}}},"\u2212 Set")));
+h("button",{class:"btn small",type:"button",id:"rem-"+k,disabled:n<=1,onclick:function(){if(isReal(rows[n-1])){ keepMsg(n); return; } if(n>1){draft.n[k]=n-1;if(draft.sets[k]) draft.sets[k].length=Math.min(draft.sets[k].length,n-1);touch();render("rem-"+k);}}},"\u2212 Set")));
 return body;
 }
 /* everything that is not logging sits behind one tap; it stays open across re-renders of the same exercise (e.g. after switching option) */
@@ -3460,34 +3498,32 @@ function commitDraft(){
 var plan=planByKey(draft.planKey), sets={}, any=false, cnt=0, planned=0, incPf=!!draft.countPf;
 if(!plan) return null;
 plan.items.forEach(function(it){
-var k=it[0], ak=activeKey(k), out=[];
-planned+=draft.n[k]!=null?draft.n[k]:it[1];
-(draft.sets[k]||[]).slice(0,draft.n[k]!=null?draft.n[k]:it[1]).forEach(function(r){
+var k=it[0], ak=activeKey(k), n=nFor(it);
+planned+=n;
+(draft.sets[k]||[]).slice(0,n).forEach(function(r){
 var reps=num(r.reps), kg=num(r.kg);
 if(!(reps>0)||(r.pf&&!r.done&&!incPf)) return;
-cnt++;
-out.push({kg:isNaN(kg)?0:kg,reps:reps});
+cnt++; any=true;
+var x=r.x||ak; (sets[x]=sets[x]||[]).push({kg:isNaN(kg)?0:kg,reps:reps}); /* a set done before a switch is saved under its own exercise */
 });
-if(out.length){ sets[ak]=(sets[ak]||[]).concat(out); any=true; }
 });
-if(!any) return null;
-var xk=[]; /* extras: own sets under their key, never counted in cnt/planned (no partial) */
+var xk=[], xc=0; /* extras: own sets under their key, never counted in cnt/planned (no partial) */
 draft.extras.forEach(function(e){
 var out=[];
-(draft.sets[e.k]||[]).slice(0,e.n).forEach(function(r){
+(draft.sets[e.k]||[]).slice(0,extraN(e)).forEach(function(r){
 var reps=num(r.reps), kg=num(r.kg);
 if(!(reps>0)||(r.pf&&!r.done&&!incPf)) return;
 out.push({kg:isNaN(kg)?0:kg,reps:reps});
 });
-if(out.length){ sets[e.k]=sets[e.k]?sets[e.k].concat(out):out; xk.push(e.k); } /* same exercise also chosen for a main slot: one list */
+if(out.length){ sets[e.k]=sets[e.k]?sets[e.k].concat(out):out; xk.push(e.k); xc+=out.length; any=true; } /* same exercise also chosen for a main slot: one list */
 });
 /* sets on an exercise that is no longer part of this day (plan changed mid-workout) are kept, not dropped */
 var known={}; plan.items.forEach(function(it){ known[it[0]]=1; }); draft.extras.forEach(function(e){ known[e.k]=1; });
 Object.keys(draft.sets).forEach(function(k){
 if(known[k]||!EX[k]) return;
-var out=[]; (draft.sets[k]||[]).forEach(function(r){ var reps=num(r.reps), kg=num(r.kg); if(!(reps>0)||(r.pf&&!r.done&&!incPf)) return; out.push({kg:isNaN(kg)?0:kg,reps:reps}); });
-if(out.length&&!sets[k]){ sets[k]=out; any=true; }
+(draft.sets[k]||[]).forEach(function(r){ var reps=num(r.reps), kg=num(r.kg), x=r.x||k; if(!(reps>0)||(r.pf&&!r.done&&!incPf)) return; (sets[x]=sets[x]||[]).push({kg:isNaN(kg)?0:kg,reps:reps}); any=true; });
 });
+if(!any) return null;
 var corr=CORRECTIVE.map(function(c){return c[0];}).filter(function(k){return draft.corr[k];});
 var sess={id:uid("s"),date:draft.date||today(),planKey:draft.planKey,sets:sets,corrective:corr,notes:(draft.notes||"").trim()};
 if(draft.planKey==="custom"&&draft.custom){ sess.title=draft.custom.title; sess.type=draft.custom.type; }
@@ -3497,7 +3533,7 @@ var nbf=nbFields(sess);
 state.sessions.push(sess);
 sortAll(state); persist();
 clearDraftStore(); stopRest(); staleBanner=false;
-lastSaved={at:Date.now(),id:sess.id,planKey:sess.planKey,name:sessShort(sess),date:sess.date,sets:cnt,first:Object.keys(sets)[0]||null};
+lastSaved={at:Date.now(),id:sess.id,planKey:sess.planKey,name:sessShort(sess),date:sess.date,sets:cnt+xc,first:Object.keys(sets)[0]||null};
 if(nbf.nb) lastSaved.nb=nbf.nb; if(nbf.nbm) lastSaved.nbm=nbf.nbm;
 try{ localStorage.setItem(SKEY,JSON.stringify(lastSaved)); }catch(e){}
 return sess;
@@ -3572,7 +3608,13 @@ return h("div",{class:"modesw lensw",role:"group","aria-label":"Session length"}
 }
 var hdraft=null, hView="list", hIdx=0, hFinOpen=false, hStale=false;
 function hNew(){ return {date:today(),dateSet:false,countPf:false,prevN:0,n:{},sets:{},notes:"",cur:0,msg:null,msgKind:"ok",dirty:false,resumed:false}; }
-function hN(sl,d){ d=d||hdraft; return d.n[sl.id]!=null?d.n[sl.id]:sl.n; }
+function hN(sl,d){ d=d||hdraft; return Math.max(d.n[sl.id]!=null?d.n[sl.id]:sl.n,realLen(d.sets[sl.id])); }
+/* exercises of the other length (Full / Quick) that already hold logged sets: they are counted and saved too */
+function hOther(d){
+var ids={}; HSLOTS.forEach(function(sl){ ids[sl.id]=1; });
+return (HSLOTS===hsFull()?hsQuick():hsFull()).filter(function(sl){ return !ids[sl.id]&&d&&realLen(d.sets[sl.id])>0; });
+}
+function hOtherSets(d){ var c=0; hOther(d).forEach(function(sl){ c+=d.sets[sl.id].filter(isReal).length; }); return c; }
 function hRows(sl,n){
 var rows=hdraft.sets[sl.id]=hdraft.sets[sl.id]||[];
 for(var i=0;i<n;i++) if(!rows[i]) rows[i]={reps:"",done:false};
@@ -3589,11 +3631,11 @@ HSLOTS.forEach(function(sl){
 var rows=d.sets[sl.id]||[], n=hN(sl,d);
 for(var i=0;i<n;i++){ var r=rows[i]; if(r&&(incPf||!(r.pf&&!r.done))&&num(r.reps)>0) c++; }
 });
-return c;
+return c+hOtherSets(d);
 }
 function hLogged(){ return hCount(hdraft,false); }
 function hPfSets(){ return hCount(hdraft,true)-hCount(hdraft,false); }
-function hPlanned(){ var c=0; HSLOTS.forEach(function(sl){ c+=hN(sl); }); return c; }
+function hPlanned(){ var c=hOtherSets(hdraft); HSLOTS.forEach(function(sl){ c+=hN(sl); }); return c; }
 function hLast(sl){
 var arr=lastFor(sl.key); if(!arr) return null;
 if(sl.off&&arr.length>sl.off) arr=arr.slice(sl.off);
@@ -3720,13 +3762,14 @@ else { arm("hstalediscard"); render("staleDiscard"); }
 }
 function hCommit(){
 var sets={}, cnt=0, planned=0, incPf=!!hdraft.countPf, corr=[];
-HSLOTS.forEach(function(sl){
-var n=hN(sl), out=[], all=true, rows=hdraft.sets[sl.id]||[];
-planned+=n;
+var oth=hOther(hdraft);
+HSLOTS.concat(oth).forEach(function(sl){
+var n=hN(sl), out=[], all=true, rows=hdraft.sets[sl.id]||[], isO=oth.indexOf(sl)>=0;
+planned+=isO?rows.filter(isReal).length:n;
 for(var i=0;i<n;i++){
 var r=rows[i]; if(!r||!r.done) all=false; if(!r) continue;
 var reps=num(r.reps);
-if(!(reps>0)||(r.pf&&!r.done&&!incPf)) continue;
+if(!(reps>0)||(r.pf&&!r.done&&(isO||!incPf))) continue;
 cnt++;
 var o={kg:0,reps:reps}; if(sl.sec) o.unit="s";
 out.push(o);
@@ -3769,6 +3812,7 @@ if(hView==="ex"&&hIdx>=0&&hIdx<HSLOTS.length){ renderHEx(root); return; }
 hView="list";
 root.appendChild(modeSwitch()); todoRow(root);
 root.appendChild(lenSwitch());
+var hos=hOtherSets(hdraft); if(hos>0) root.appendChild(h("p",{class:"note",id:"hOtherNote"},hos+(hos===1?" set":" sets")+" from the "+(state.ui.homeLen==="full"?"Quick":"Full")+" list will be saved too."));
 if(hStale&&!(hCount(hdraft,false)>0&&hdraft.date<today())) hStale=false;
 if(hStale) root.appendChild(hStalePanel());
 if(lastSaved&&savedFresh(lastSaved)) root.appendChild(savedCard());
@@ -3821,7 +3865,7 @@ sc.appendChild(h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"F
 sc.appendChild(cueBlock(k));
 var body=h("div",{class:"sets"});
 if(last) body.appendChild(h("button",{class:"btn small samebtn",type:"button",id:"sameLast",onclick:function(){
-for(var q=0;q<n;q++){ var lr=last[Math.min(q,last.length-1)], rr=rows[q]; rr.reps=String(lr.reps); rr.pf=!rr.done; }
+for(var q=0;q<n;q++){ var lr=last[Math.min(q,last.length-1)], rr=rows[q]; if(rr.done) continue; rr.reps=String(lr.reps); rr.pf=!rr.done; }
 hTouch(); render("sameLast");
 }},"Same as last time"));
 body.appendChild(h("div",{class:"srow x h hd"},h("span",null,"Set"),h("span",null,unit),h("span",{"aria-hidden":"true"},"✓")));
@@ -3843,7 +3887,7 @@ function sb(txt,lab,d,id){ return h("button",{class:"stbtn",type:"button",id:id,
 rowEl=h("div",{class:"srow x h"+(r.done?" isdone":"")+(isPf?" pf":"")},
 h("span",{class:"sn num"},i+1),repsIn,
 h("button",{class:"dbtn",type:"button",id:"done-"+sl.id+"-"+i,"aria-pressed":r.done?"true":"false","aria-label":"Mark set "+(i+1)+" done",onclick:function(){
-if(r.done){ r.done=false; hTouch(); render("done-"+sl.id+"-"+i); return; }
+if(r.done){ r.done=false; r.pf=true; hTouch(); render("done-"+sl.id+"-"+i); return; }
 var snap=snapH();
 if(!(num(r.reps)>0)) r.reps=String(ph?ph.reps:(sl.low>0?sl.low:1));
 r.done=true; r.pf=false;
@@ -3855,7 +3899,7 @@ var aft=hdraft;
 snack("Set "+(i+1)+" logged",function(){ undoH(snap); render("done-"+sl.id+"-"+i); },function(){return hdraft===aft;});
 }},"✓"));
 body.appendChild(rowEl);
-capEl=h("div",{class:"pfcap"},ph?"Last time — tap ✓ when done":(i>0&&rows[i-1].done?"Same as set above — tap ✓ when done":"Target — tap ✓ when done"));
+capEl=h("div",{class:"pfcap"},pfCap(r,ph,rows[i-1]));
 if(!isPf) capEl.hidden=true;
 body.appendChild(capEl);
 body.appendChild(h("div",{class:"srow x h stp"+(r.done?" isdone":"")},
@@ -3866,7 +3910,7 @@ h("span",null)));
 }
 body.appendChild(h("div",{class:"setbtns"},
 h("button",{class:"btn small",type:"button",id:"add-"+sl.id,onclick:function(){hdraft.n[sl.id]=n+1;hTouch();render("add-"+sl.id);}},"+ Set"),
-h("button",{class:"btn small",type:"button",id:"rem-"+sl.id,disabled:n<=1,onclick:function(){if(n>1){hdraft.n[sl.id]=n-1;if(hdraft.sets[sl.id]) hdraft.sets[sl.id].length=Math.min(hdraft.sets[sl.id].length,n-1);hTouch();render("rem-"+sl.id);}}},"− Set")));
+h("button",{class:"btn small",type:"button",id:"rem-"+sl.id,disabled:n<=1,onclick:function(){if(isReal(rows[n-1])){ keepMsg(n); return; } if(n>1){hdraft.n[sl.id]=n-1;if(hdraft.sets[sl.id]) hdraft.sets[sl.id].length=Math.min(hdraft.sets[sl.id].length,n-1);hTouch();render("rem-"+sl.id);}}},"− Set")));
 sc.appendChild(body);
 var gb=guideBelow(k); if(gb) sc.appendChild(gb);
 var isLast=hIdx>=total-1;
@@ -5202,7 +5246,8 @@ snack(msg,function(){ undoH(snap); hFinOpen=false; hView="list"; render(); windo
 function setPrefOf(it){ var p=state.ui.setPref&&state.ui.setPref[it[0]]; return (p>=1&&p!==it[1])?p:0; }
 function setWorking(it,k,v){
 draft.n[k]=v;
-if(draft.sets[k]) draft.sets[k].length=Math.min(draft.sets[k].length,v);
+var rl=realLen(draft.sets[k]); if(rl>v) keepMsg(rl);
+if(draft.sets[k]) draft.sets[k].length=Math.min(draft.sets[k].length,Math.max(v,rl));
 var sp=state.ui.setPref||(state.ui.setPref={});
 if(v===it[1]) delete sp[k]; else sp[k]=v;
 if(!Object.keys(sp).length) delete state.ui.setPref;
