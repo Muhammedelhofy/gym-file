@@ -332,6 +332,11 @@ details.corrow .cwrap{padding:0 16px 14px}
 .xtarget2{margin-top:14px;font-family:var(--display);font-weight:600;font-size:1.15rem;color:var(--c,var(--hud-ink))}
 .xscreen .ex-last{margin:4px 0 16px}
 .xlog .xtarget2{margin-top:6px}
+.xhead{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.xheadt{flex:1;min-width:0}
+.xplay{flex:none;position:relative;width:108px;height:84px;padding:0;border:1px solid rgba(var(--hud-rgb),.6);border-radius:8px;overflow:hidden;background:#eef3fa;cursor:pointer}
+.xplay img{display:block;width:100%;height:100%;max-width:none;object-fit:cover}
+.xplayb{position:absolute;right:6px;bottom:6px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(6,10,22,.88);color:#fff;font-size:14px}
 .xlog .xtarget2+.ex-last{margin:2px 0 0}
 .seatrow{display:flex;align-items:center;gap:10px;margin-top:8px}
 .seatrow label{flex:none;color:var(--muted);font-size:.9rem}
@@ -3473,10 +3478,14 @@ function renderExScreen(root,plan){
 var it=plan.items[exIdx], k=it[0], ak=activeKey(k), ex=EX[ak], n=nFor(it), rows=rowsFor(k,n), last=lastFor(ak), total=plan.items.length;
 var sc=h("section",{class:"xscreen xlog t-"+plan.type,"aria-label":"Exercise"});
 sc.appendChild(backBtn());
-sc.appendChild(h("div",{class:"kicker"},"Exercise "+(exIdx+1)+" of "+total));
-sc.appendChild(h("h2",{class:"xtitle",id:"exTitle",tabindex:"-1"},ex.name));
-sc.appendChild(h("div",{class:"xtarget2 num"},n+" × "+it[2]+(it[3]?" · rest "+it[3]:"")));
-sc.appendChild(h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time"));
+sc.appendChild(h("div",{class:"xhead"},h("div",{class:"xheadt"},
+h("div",{class:"kicker"},"Exercise "+(exIdx+1)+" of "+total),
+h("h2",{class:"xtitle",id:"exTitle",tabindex:"-1"},ex.name),
+h("div",{class:"xtarget2 num"},n+" × "+it[2]+(it[3]?" · rest "+it[3]:"")),
+h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time")),
+/* one tap plays the motion without scrolling down to "How to do it" */
+ex.img?h("button",{class:"xplay",type:"button",id:"xPlay","aria-label":"Play motion: "+ex.name,onclick:function(){ lbOpen(ex.img,0,ex.name,true); }},
+imgEl(ex.img,0,ex.name,"Start",true,true),h("span",{class:"xplayb","aria-hidden":"true"},"\u25b6")):null));
 var seat=seatLine(ak); if(seat) sc.appendChild(seat);
 sc.appendChild(setsBodyEl(it,k,ak,n,true));
 var sw=switchBar(k); if(sw) sc.appendChild(sw);
