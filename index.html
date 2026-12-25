@@ -332,6 +332,24 @@ details.corrow .cwrap{padding:0 16px 14px}
 .xtarget2{margin-top:14px;font-family:var(--display);font-weight:600;font-size:1.15rem;color:var(--c,var(--hud-ink))}
 .xscreen .ex-last{margin:4px 0 16px}
 .xlog .xtarget2{margin-top:6px}
+.adv{display:flex;gap:10px;align-items:center;margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--line);background:var(--surface);color:var(--muted);font-size:.9rem;line-height:1.35}
+.adv.add{border-left-color:var(--good);background:var(--good-soft);color:var(--text)}
+.tipt{flex:1;min-width:0}
+.tipt b{display:block;color:var(--good);font-size:1.05rem}
+.tipt span{display:block;font-size:.85rem;margin-top:2px}
+.adv .btn{flex:none;min-height:48px}
+.addtag{color:var(--good);border:1px solid var(--good);padding:0 6px;font-size:.8rem;font-weight:600;line-height:1.4}
+.glsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.glc{padding:8px;text-align:center;background:var(--field);border:1px solid var(--line)}
+.glc b{display:block;font-size:1.4rem;line-height:1.2}
+.glc span{color:var(--muted);font-size:.85rem}
+.glc.up b,.glb.up{color:var(--good)} .glc.down b,.glb.down{color:var(--warn)}
+.glrow{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;padding:8px 0;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.glrow:focus-visible{outline:3px solid var(--hud-ink)}
+.glm{flex:1;min-width:0}
+.gln{display:block;font-weight:600;line-height:1.25}
+.gls{display:block;color:var(--muted);font-size:.9rem;margin-top:2px}
+.glb{flex:none;font-weight:700;font-size:.9rem;color:var(--muted);white-space:nowrap}
 .xhead{display:flex;gap:12px;align-items:center;margin-bottom:12px}
 .xheadt{flex:1;min-width:0}
 .xplay{flex:none;position:relative;width:108px;height:84px;padding:0;border:1px solid rgba(var(--hud-rgb),.6);border-radius:8px;overflow:hidden;background:#eef3fa;cursor:pointer}
@@ -1429,7 +1447,8 @@ const INFO = {
   time:{t:"How workout time is estimated",b:["Lifting: about 3 minutes per working set (the set plus rest).","Home + Pelvic: about 1 minute per set.","Warm-up sets and walking between machines are extra."]},
   changeDay:{t:"What \"Change day\" does",b:["It lets you do a different day today (e.g. Legs B if Legs A's machines are busy).","The rotation continues from the day you save: after saving Legs B, the next suggestion is Push A.","If you already logged sets on the current day, the app asks you to save or discard them first. Nothing is deleted silently."]},
   backup:{t:"Backup and restore",b:["The backup file contains all your saved workouts, home sessions, cardio and body measurements.","Workouts in progress (not finished yet) are not in the backup; finish them first.","To restore: Backup → choose the file (or paste the text) → Review data → Replace data. Restoring replaces what is on this phone."]},
-  progression:{t:"How to progress",b:["Use a comfortable, controlled range of motion. You don't need to go deeper or add new angles every session.","Progress either way: add 1-2 reps with the same weight, or add a small weight step (about 2.5 kg upper body, 5 kg legs) once you hit the top of the rep range on all sets.","Keeping the same weight with better control is also progress.","End most sets with about 1-3 reps left in the tank."]},
+  glance:{t:"How this list works",b:["It compares your best set from the latest workout with your first one in the last 6 weeks.","It only compares the same day (for example Push A with Push A), because the same exercise is weaker later in a workout.","Weight and reps both count. A tiny difference shows as Same.","For assisted pull-ups, less help from the machine is better.","Tap an exercise to see its chart."]},
+  progression:{t:"How to progress",b:["The hint above your sets follows this rule: when every planned set reaches the top of the rep range at the same weight, it says to add weight.","Use a comfortable, controlled range of motion. You don't need to go deeper or add new angles every session.","Progress either way: add 1-2 reps with the same weight, or add a small weight step (about 2.5 kg upper body, 5 kg legs) once you hit the top of the rep range on all sets.","Keeping the same weight with better control is also progress.","End most sets with about 1-3 reps left in the tank."]},
   ab:{t:"Why A and B days differ",b:["A days lean on heavier compound lifts (bench, squat, RDL, pulldown) for strength.","B days use different angles and more machine work (shoulder press, leg press, split squat, rows) for extra volume with less fatigue.","Together each muscle is trained twice a week from two angles, without repeating the same session."]},
   sets:{t:"3 or 4 sets?",b:["3 working sets is the default. A 4th set helps when it adds useful weekly volume to a muscle you want to prioritize.","Adding a 4th set everywhere adds about 3 minutes per exercise and more fatigue, so choose it per exercise.","Your choice is remembered for that exercise next time."]},
   cardio:{t:"About cardio",b:["Optional. Easy cardio and daily walking help fat loss and recovery.","Effort 1-10: 3-4 easy (can talk in full sentences), 5-6 moderate, 7-8 hard.","A 5-10 min warm-up before lifting is not a cardio workout; log it only if you want.","Calorie burn isn't shown because device and app estimates are often inaccurate."]},
@@ -2365,17 +2384,48 @@ return ap[0].key;
 function newBests(sess){
 var idx=state.sessions.indexOf(sess), out=[], k;
 if(idx<0) idx=state.sessions.length;
-function best(sets,b){ (sets||[]).forEach(function(r){ var kg=+r.kg||0, rp=+r.reps||0; if(rp>0&&(!b||kg>b.kg||(kg===b.kg&&rp>b.reps))) b={kg:kg,reps:rp,unit:r.unit==="s"?"s":""}; }); return b; }
+function best(sets,b,k){ (sets||[]).forEach(function(r){ var kg=+r.kg||0, rp=+r.reps||0; if(rp>0&&(!b||setBeats(k,{kg:kg,reps:rp},b))) b={kg:kg,reps:rp,unit:r.unit==="s"?"s":""}; }); return b; }
 for(k in (sess.sets||{})){
-var cur=best(sess.sets[k],null), prev=null, i;
+var cur=best(sess.sets[k],null,k), prev=null, i;
 if(!cur) continue;
-for(i=0;i<idx;i++) if(state.sessions[i].sets&&state.sessions[i].sets[k]) prev=best(state.sessions[i].sets[k],prev);
-if(prev&&(cur.kg>prev.kg||(cur.kg===prev.kg&&cur.reps>prev.reps)))
+for(i=0;i<idx;i++) if(state.sessions[i].sets&&state.sessions[i].sets[k]) prev=best(state.sessions[i].sets[k],prev,k);
+if(prev&&setBeats(k,cur,prev))
 out.push({k:k,text:(EX[k]?EX[k].name:k)+" "+(cur.kg>0?fmtNum(cur.kg)+" kg \u00d7 "+cur.reps:cur.reps+(cur.unit==="s"?" s":" reps"))});
 }
 return out;
 }
 function nbFields(sess){ var nb=newBests(sess), f={}; if(nb.length){ f.nb=nb.slice(0,3).map(function(x){ return x.text; }); if(nb.length>3) f.nbm=nb.length-3; } return f; }
+/* the logged kg is help from the machine, so less is better */
+var ASSIST={assistPull:1};
+function setBeats(k,a,b){ /* is set a better than set b? */
+var x=+a.kg||0, y=+b.kg||0; if(x!==y) return ASSIST[k]?x<y:x>y; return a.reps>b.reps;
+}
+/* ---------- add weight or not: the plan's own rule (PROGRESSION). Every planned set, all at one weight, at the top of the rep range -> one step up ---------- */
+var LEGM={Quads:1,Hamstrings:1,Glutes:1,Calves:1};
+function loadTip(ak,it){
+var m=/^(\d+)-(\d+)(?! *s)/.exec(it[2]||""), ses=null, i, a; if(!m||ak==="parDips") return null; /* dips: kg could be help or added weight */
+for(i=state.sessions.length-1;i>=0&&!ses;i--){ a=state.sessions[i].sets&&state.sessions[i].sets[ak]; if(a&&a.length) ses=state.sessions[i]; }
+if(!ses||a.some(function(x){ return !(+x.kg>0)||x.unit==="s"; })) return null; /* first time, or no weight logged */
+var lo=+m[1], hi=+m[2], kg=+a[0].kg, same=a.every(function(x){ return +x.kg===kg; }), as=!!ASSIST[ak];
+var days=Math.round((parseIso(today())-parseIso(ses.date))/864e5);
+if(days>21) return {k:"back",t:"It's been "+Math.floor(days/7)+" weeks. Start with the same weight or a little lighter."};
+if(!same){ var h0=as?Math.min.apply(null,a.map(function(x){return +x.kg;})):Math.max.apply(null,a.map(function(x){return +x.kg;})); return {k:"keep",t:"Work toward "+fmtNum(h0)+" kg on every set first."}; }
+if(a.length>=it[1]&&a.every(function(x){ return +x.reps>=hi; })){
+var st=LEGM[muscles(ak)[0]]?5:2.5, to=as?Math.max(0,kg-st):Math.round((kg+st)*100)/100;
+return {k:"add",kg:to,lo:lo,t:as?"Use less help today: "+fmtNum(to)+" kg":"Add weight today: "+fmtNum(to)+" kg",s:"Every set reached "+hi+" last time. Start from "+lo+" reps."+(st/kg>0.15?" Too big a jump? Use a smaller step.":"")};
+}
+return {k:"keep",t:(as?"Same help: ":"Same weight: ")+fmtNum(kg)+" kg. Aim for "+hi+" reps on all "+it[1]+" sets, then "+(as?"use less help.":"add weight.")};
+}
+function loadTipEl(k,ak,it,n){
+var ad=loadTip(ak,it); if(!ad) return null;
+if(ad.k!=="add") return h("div",{class:"adv",id:"loadTip"},h("span",null,ad.t));
+return h("div",{class:"adv add",id:"loadTip"},
+h("div",{class:"tipt"},h("b",{class:"num"},"\u25b2 "+ad.t),h("span",null,ad.s)),
+h("button",{class:"btn small",type:"button",id:"advUse",onclick:function(){
+var rows=rowsFor(k,n), c=0; rows.forEach(function(r){ if(r.done||r.x) return; r.kg=fmtNum(ad.kg); r.reps=String(ad.lo); r.pf=true; c++; });
+if(c){ touch(); render("advUse"); } else navToast("All sets are already ticked.");
+}},"Use "+fmtNum(ad.kg)));
+}
 function lastFor(key){
 for(var i=state.sessions.length-1;i>=0;i--){
 var s=state.sessions[i];
@@ -2634,7 +2684,7 @@ function keepMsg(n){ navToast("Set "+n+" is logged, so it stays. Untick it first
 function pfCap(r,ph,prev){
 if(ph&&num(r.reps)===+ph.reps&&(r.kg===undefined||(num(r.kg)||0)===(+ph.kg||0))) return "Last time \u2014 tap \u2713 when done";
 if(prev&&prev.done&&!prev.x&&prev.reps===r.reps&&prev.kg===r.kg) return "Same as set above \u2014 tap \u2713 when done";
-return ph?"Not ticked \u2014 tap \u2713 when done":"Target \u2014 tap \u2713 when done";
+return ph?"Suggested \u2014 tap \u2713 when done":"Target \u2014 tap \u2713 when done";
 }
 /* switch slot k to another exercise: logged sets stay with the exercise they were done on (row.x), the other rows start fresh */
 function switchTo(k,key){
@@ -3384,7 +3434,7 @@ thumbEl(ak,false,true),
 h("span",{class:"xmain"},
 h("span",{class:"xname"},EX[ak].name),
 h("span",{class:"xtarget num"},n+" × "+it[2]+(it[3]?" · "+it[3]+" rest":"")),
-h("span",{class:"xtags"},chipsEl(muscles(ak),"span"))),
+h("span",{class:"xtags"},(!complete&&(loadTip(ak,it)||{}).k==="add")?h("span",{class:"addtag"},ASSIST[ak]?"\u25b2 Less help":"\u25b2 Add weight"):null,chipsEl(muscles(ak),"span"))),
 h("span",{class:"pill"+(complete?" done":"")},complete?n+"/"+n+" ✓":dc+"/"+n)));
 });
 root.appendChild(xl);
@@ -3580,6 +3630,7 @@ h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time")),
 /* one tap plays the motion without scrolling down to "How to do it" */
 ex.img?h("button",{class:"xplay",type:"button",id:"xPlay","aria-label":"Play motion: "+ex.name,onclick:function(){ lbOpen(ex.img,0,ex.name,true); }},
 imgEl(ex.img,0,ex.name,"Start",true,true),h("span",{class:"xplayb","aria-hidden":"true"},"\u25b6")):null));
+var adv=loadTipEl(k,ak,it,n); if(adv) sc.appendChild(adv);
 var seat=seatLine(ak); if(seat) sc.appendChild(seat);
 sc.appendChild(setsBodyEl(it,k,ak,n,true));
 var sw=switchBar(k); if(sw) sc.appendChild(sw);
@@ -4206,6 +4257,49 @@ var seen={}, out=[];
 state.sessions.forEach(function(s){ if(s.sets) for(var k in s.sets) if(s.sets[k].length&&EX[k]&&!seen[k]){seen[k]=1;out.push(k);} });
 return out;
 }
+/* one line per exercise: the latest best set against the first one on the same day type in the last 6 weeks */
+var glAll=false;
+function glanceRows(){
+var from=today(), out=[], by={}, d=parseIso(from); d.setDate(d.getDate()-42);
+from=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+state.sessions.forEach(function(s){
+if(!s.sets||s.date<from||s.planKey==="home"||s.planKey==="rest") return;
+Object.keys(s.sets).forEach(function(k){
+if(!EX[k]) return; var b=null;
+s.sets[k].forEach(function(x){ var q={kg:+x.kg||0,reps:+x.reps||0,s:x.unit==="s"}; if(q.reps>0&&(!b||(ASSIST[k]?setBeats(k,q,b):score(q)>score(b)))) b=q; });
+if(b) (by[k]=by[k]||[]).push({dn:sessShort(s),d:s.date,b:b});
+});
+});
+function score(q){ return q.kg>0?q.kg*(1+q.reps/30):q.reps/1000; }
+Object.keys(by).forEach(function(k){
+var a=by[k], l=a[a.length-1], f=null, i;
+for(i=0;i<a.length-1&&!f;i++) if(a[i].dn===l.dn) f=a[i];
+var v="new";
+if(f){
+if(ASSIST[k]) v=setBeats(k,l.b,f.b)?"up":setBeats(k,f.b,l.b)?"down":"same";
+else if((l.b.kg>0)!==(f.b.kg>0)) v=l.b.kg>0?"up":"down";
+else { var p=score(l.b)/score(f.b)-1; v=p>0.015?"up":p<-0.015?"down":"same"; }
+}
+out.push({k:k,dn:l.dn,d:l.d,l:l.b,f:f&&f.b,v:v});
+});
+return out.sort(function(a,b){ return a.d<b.d?1:a.d>b.d?-1:0; });
+}
+function setShort(q){ return q.kg>0?fmtNum(q.kg)+" kg \u00d7 "+q.reps:q.reps+(q.s?" s":" reps"); }
+function glanceCard(){
+var rs=glanceRows(); if(!rs.length) return null;
+var c={up:0,same:0,down:0,"new":0}; rs.forEach(function(r){ c[r.v]++; });
+var box=h("div",{class:"card glance",id:"glance"},h("div",{class:"titlerow"},h("h3",null,"Last 6 weeks"),infoBtn("glance","this list")));
+if(c.up+c.same+c.down>0) box.appendChild(h("div",{class:"glsum"},[["up","\u25b2","Up"],["same","=","Same"],["down","\u25bc","Down"]].map(function(x){ return h("div",{class:"glc "+x[0]},h("b",{class:"num"},x[1]+" "+c[x[0]]),h("span",null,x[2])); })));
+if(state.ui.goal==="cut"&&c.up+c.same>0) box.appendChild(h("p",{class:"note",style:"margin:8px 0 0"},"While losing fat, keeping the same strength is a good result."));
+var show=glAll?rs:rs.slice(0,6), lab={up:"\u25b2 Up",same:"= Same",down:"\u25bc Down","new":"First"};
+show.forEach(function(r){
+box.appendChild(h("button",{class:"glrow",type:"button",id:"gl-"+r.k,onclick:function(){ tabSel.progressKey=r.k; tabSel.progressDay=r.dn; render("progSel"); scrollToEl($("progSel")); }},
+h("span",{class:"glm"},h("span",{class:"gln"},EX[r.k].name),h("span",{class:"gls num"},(r.f&&r.v!=="same"?setShort(r.f)+" \u2192 ":"")+setShort(r.l)+(ASSIST[r.k]?" (help)":""))),
+h("span",{class:"glb "+r.v},lab[r.v])));
+});
+if(rs.length>6) box.appendChild(h("button",{class:"btn small block",type:"button",id:"glMore",style:"margin-top:10px",onclick:function(){ glAll=!glAll; render("glMore"); }},glAll?"Show fewer":"Show all "+rs.length));
+return box;
+}
 function renderProgress(root){
 renderProgressMain(root);
 renderCardioProgress(root);
@@ -4218,6 +4312,7 @@ root.appendChild(h("div",{class:"card"},h("p",null,"No data yet."),
 h("p",{class:"muted"},"Start from the Today tab: enter your weights and reps and tap “Finish workout”. After your first workout, every exercise you log shows up here with its progress curve.")));
 return;
 }
+var gc=glanceCard(); if(gc) root.appendChild(gc);
 if(!tabSel.progressKey||keys.indexOf(tabSel.progressKey)<0) tabSel.progressKey=keys[0];
 var sel=h("select",{id:"progSel","aria-label":"Choose exercise",onchange:function(e){tabSel.progressKey=e.target.value;tabSel.progressDay=null;render("progSel");}});
 keys.forEach(function(k){sel.appendChild(h("option",{value:k},EX[k].name));});
@@ -4243,7 +4338,7 @@ root.appendChild(h("p",{class:"note",id:"pdayNote",style:"margin:6px 0 0"},dsel=
 state.sessions.forEach(function(s){
 var a=s.sets&&s.sets[k]; if(!a||!a.length||!inDay(s)) return;
 var best=0, top=0, tot=0;
-a.forEach(function(x){ best=Math.max(best,e1rm(x.kg,x.reps)); top=Math.max(top,x.kg); tot+=(+x.reps||0); });
+a.forEach(function(x,i){ best=Math.max(best,e1rm(x.kg,x.reps)); top=ASSIST[k]?(i?Math.min(top,x.kg):x.kg):Math.max(top,x.kg); tot+=(+x.reps||0); });
 var brep=0; a.forEach(function(x){ brep=Math.max(brep,+x.reps||0); });
 rows.push({d:s.date,dn:sessShort(s),top:top,sets:a.map(setStr).join(", "),e:best,b:brep,t:tot});
 });
@@ -4255,11 +4350,11 @@ state.sessions.forEach(function(s){
 var a=s.sets&&s.sets[k]; if(!a||!a.length||!inDay(s)) return;
 a.forEach(function(x){
 var kg=+x.kg||0, rp=+x.reps||0; if(!(rp>0)) return;
-if(!bs||(bw?rp>bs.reps:(kg>bs.kg||(kg===bs.kg&&rp>bs.reps)))) bs={kg:kg,reps:rp,date:s.date};
+if(!bs||(bw?rp>bs.reps:setBeats(k,{kg:kg,reps:rp},bs))) bs={kg:kg,reps:rp,date:s.date};
 });
 });
 function readout(){
-var txt=bs?(bw?"Best set: "+bs.reps+(secs?" s":" reps"):"Best set: "+fmtNum(bs.kg)+" kg \u00d7 "+bs.reps):"";
+var txt=bs?(bw?"Best set: "+bs.reps+(secs?" s":" reps"):"Best set: "+fmtNum(bs.kg)+" kg "+(ASSIST[k]?"help ":"")+"\u00d7 "+bs.reps):"";
 var box=h("div",{class:"bestset",id:"bestSet"},
 h("div",{class:"bs-big num"},txt),
 bs?h("div",{class:"small muted num"},fmtDate(bs.date)):null);
@@ -4286,18 +4381,19 @@ root.appendChild(h("div",{class:"tablewrap"},h("table",{class:"ptable"},
 h("thead",null,h("tr",null,h("th",null,"Date"),h("th",null,secs?"Best seconds":"Best reps"),h("th",null,"Sets"),h("th",null,"Total"))),tb2)));
 return;
 }
-root.appendChild(h("h3",{class:"charttitle"},"Estimated max (from your best set)",infoBtn("e1rm","estimated max")));
+var asi=!!ASSIST[k];
+root.appendChild(asi?h("h3",{class:"charttitle"},"Help from the machine (lower is better)"):h("h3",{class:"charttitle"},"Estimated max (from your best set)",infoBtn("e1rm","estimated max")));
 if(rows.length>=2){
-wrap.appendChild(lineChart(rows.map(function(r){return {d:r.d,v:r.e};}),"kg","Estimated max curve for "+EX[k].name,"est. "));
+wrap.appendChild(lineChart(rows.map(function(r){return {d:r.d,v:asi?r.top:r.e};}),"kg",(asi?"Machine help":"Estimated max")+" curve for "+EX[k].name,asi?"":"est. "));
 root.appendChild(wrap);
 } else root.appendChild(oneResult());
-root.appendChild(h("p",{class:"note"},"Estimated max is calculated from your best set (Epley formula), not a weight you lifted. Use it to compare sessions."));
+if(!asi) root.appendChild(h("p",{class:"note"},"Estimated max is calculated from your best set (Epley formula), not a weight you lifted. Use it to compare sessions."));
 var tb=h("tbody");
 rows.slice().reverse().forEach(function(r){
-tb.appendChild(h("tr",null,h("td",{class:"num"},fmtDate(r.d),h("div",{class:"small muted"},r.dn)),h("td",{class:"num"},fmtNum(r.top)),h("td",{class:"num wrapc"},r.sets),h("td",{class:"num"},fmtNum(r.e))));
+tb.appendChild(h("tr",null,h("td",{class:"num"},fmtDate(r.d),h("div",{class:"small muted"},r.dn)),h("td",{class:"num"},fmtNum(r.top)),h("td",{class:"num wrapc"},r.sets),asi?null:h("td",{class:"num"},fmtNum(r.e))));
 });
 root.appendChild(h("div",{class:"tablewrap"},h("table",{class:"ptable"},
-h("thead",null,h("tr",null,h("th",null,"Date"),h("th",null,"Top weight"),h("th",null,"Sets"),h("th",null,"Est. max"))),tb)));
+h("thead",null,h("tr",null,h("th",null,"Date"),h("th",null,asi?"Help (kg)":"Top weight"),h("th",null,"Sets"),asi?null:h("th",null,"Est. max"))),tb)));
 }
 /* ---------- recovery (computed, never stored) ---------- */
 var recOpen=null;
@@ -5530,10 +5626,10 @@ var CW_KEY="gymCoachWeeks_v1", cwMsg=null;
 function coachWeeks(){ try{ var v=+localStorage.getItem(CW_KEY); if(v===2||v===4||v===8) return v; }catch(e){} return 4; }
 function setCoachWeeks(n){ try{ localStorage.setItem(CW_KEY,String(n)); }catch(e){} cwMsg=null; if(sh.open&&sh.coach) paintCoach("cw"+n); else render("cw"+n); }
 /* best set of one exercise in one session: heaviest weight (ties: most reps); bodyweight: most reps/seconds */
-function bestSetOf(a){
+function bestSetOf(a,k){
 var bs=null, bw=a.every(function(x){ return !(x.kg>0); });
 a.forEach(function(x){ var kg=+x.kg||0, rp=+x.reps||0; if(!(rp>0)) return;
-if(!bs||(bw?rp>bs.reps:(kg>bs.kg||(kg===bs.kg&&rp>bs.reps)))) bs={kg:kg,reps:rp,unit:x.unit}; });
+if(!bs||(bw?rp>bs.reps:setBeats(k,{kg:kg,reps:rp},bs))) bs={kg:kg,reps:rp,unit:x.unit}; });
 return bs;
 }
 function bsStr(b){ return b?setStr(b):"—"; }
@@ -5560,7 +5656,7 @@ var part=lifts.filter(function(s){ return s.partial; }).length;
 if(part) L.push(part+" of them were partial (not all planned sets done).");
 var ex={}, order=[];
 sess.forEach(function(s){ for(var k in s.sets){ var a=s.sets[k]; if(!a||!a.length||!EX[k]) continue;
-var b=bestSetOf(a); if(!b) continue;
+var b=bestSetOf(a,k); if(!b) continue;
 if(!ex[k]){ ex[k]=[]; order.push(k); } ex[k].push({d:s.date,b:b}); } });
 if(order.length){
 L.push("Exercises, best set per session (kg×reps), oldest → newest:");
