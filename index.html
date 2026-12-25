@@ -332,6 +332,12 @@ details.corrow .cwrap{padding:0 16px 14px}
 .xtarget2{margin-top:14px;font-family:var(--display);font-weight:600;font-size:1.15rem;color:var(--c,var(--hud-ink))}
 .xscreen .ex-last{margin:4px 0 16px}
 .xlog .xtarget2{margin-top:6px}
+.edbtn{margin-left:auto;flex:none}
+.edgone .cell,.edgone .sn{opacity:.4;text-decoration:line-through}
+.edch{margin-bottom:14px;overflow-wrap:anywhere}
+.edch ul{margin:6px 0 0;padding-left:20px}
+.edch li{margin:4px 0}
+.edit .card{margin-bottom:12px}
 .adv{display:flex;gap:10px;align-items:center;margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--line);background:var(--surface);color:var(--muted);font-size:.9rem;line-height:1.35}
 .adv.add{border-left-color:var(--good);background:var(--good-soft);color:var(--text)}
 .tipt{flex:1;min-width:0}
@@ -2130,6 +2136,8 @@ function nowT(){ clockHi=Math.max(Date.now(),clockHi+1); return clockHi; }
 function keyOf(kind){ return (kind==="weighins"||kind==="waist"||kind==="daily")?"date":"id"; }
 /* one automatic copy of this phone's data, taken before the first run of the version that changed syncing */
 var PREKEY="gymPreSync_v1";
+/* full copy of the data from before the first corrected workout */
+var EDKEY="gymPreEdit_v1";
 /* what this tab last read or wrote per key (s state, d lifting draft, h home draft), so it notices when another tab saved something newer */
 var seenRaw={s:null,d:null,h:null}, storeBad={};
 function storePut(which,k,v){
@@ -3114,6 +3122,7 @@ h("div",{class:"hmeta num"},h("span",null,plan.items.length+" exercises · "+tot
 function renderToday(root){
 ensureDraft(); ensureHDraft();
 if(sumOpen){ renderSummary(root); return; }
+if(ed){ renderEdit(root); return; }
 if(state.ui.mode==="cardio"){ renderCardioToday(root); return; }
 if(state.ui.mode==="home"){ renderHomeToday(root); return; }
 if(draft.planKey==="rest") todayView="list";
@@ -3702,6 +3711,162 @@ todayView="list";
 render();
 window.scrollTo(0,0);
 }
+/* ---------- correct a saved lifting workout ----------
+The entry keeps its id and gets a new edit time, so syncing treats it as the newest version. The first version stays inside it as "orig".
+Before the first edit ever, a full copy of the data is kept under EDKEY. */
+var ed=null;
+function edCan(x){ return x&&x.planKey!=="home"&&x.planKey!=="rest"&&x.sets&&Object.keys(x.sets).length>0; }
+function edFind(id){ for(var i=0;i<state.sessions.length;i++) if(state.sessions[i].id===id) return state.sessions[i]; return null; }
+function edCopy(){ try{ var p=JSON.parse(localStorage.getItem(EDKEY)||"null"); return (p&&typeof p.data==="string"&&parseIso(p.at))?p:null; }catch(e){ return null; } }
+function edKeepCopy(){ /* true when a full copy is safely stored; refreshed until the first edit is saved */
+var p=edCopy(); if(p&&p.used) return true;
+var raw=rawGet(KEY); if(!raw) return false;
+var v=JSON.stringify({at:today(),data:raw});
+try{ localStorage.setItem(EDKEY,v); return localStorage.getItem(EDKEY)===v; }catch(e){ return false; }
+}
+function edKg(x){ return +x.kg>0?String(+x.kg):"0"; }
+function edSetText(x){ return +x.kg>0?String(+x.kg)+" kg \u00d7 "+x.reps:x.reps+(x.unit==="s"?" s":" reps"); }
+function edRow(x,i){ return {i:i,src:x,kg:edKg(x),reps:String(x.reps),kg0:edKg(x),reps0:String(x.reps),del:false}; }
+function openEdit(id){
+pullTabs(true);
+var x=edFind(id); if(!edCan(x)) return;
+disarm();
+if(!edKeepCopy()){ snackHide(); navToast("Can't edit: the phone has no room for the safety copy."); return; }
+ed={id:id,base:canon(x),rows:{},msg:""};
+Object.keys(x.sets).forEach(function(k){ ed.rows[k]=x.sets[k].map(edRow); });
+render(); window.scrollTo(0,0); navPush();
+}
+function edLoadOrig(){
+var x=edFind(ed.id), o=x&&x.orig; if(!o) return;
+var rows={};
+Object.keys(x.sets).concat(Object.keys(o.sets)).forEach(function(k){
+if(rows[k]) return; var a=x.sets[k]||[], b=o.sets[k]||[], out=[], i, w;
+for(i=0;i<Math.max(a.length,b.length);i++){
+if(!a[i]){ w=edRow(b[i],-1); out.push(w); continue; }
+w=edRow(a[i],i); if(b[i]){ w.kg=edKg(b[i]); w.reps=String(b[i].reps); } else w.del=true;
+out.push(w);
+}
+rows[k]=out;
+});
+ed.rows=rows; ed.msg="";
+}
+/* what would be saved, the list of changes in words, and the first problem found */
+function edPlan(){
+var out={sets:{},ch:[],err:""};
+Object.keys(ed.rows).forEach(function(k){
+var nm=EX[k]?EX[k].name:k, list=[];
+ed.rows[k].forEach(function(w,q){
+var lab=nm+", set "+(q+1), isNew=w.i<0;
+if(w.del){ if(!isNew) out.ch.push(lab+": remove "+edSetText(w.src)); return; }
+if(!isNew&&w.kg===w.kg0&&w.reps===w.reps0){ list.push(clone(w.src)); return; }
+var kg=num(w.kg), rp=num(w.reps);
+if(!(rp>0)||rp>999||rp!==Math.round(rp)){ out.err=out.err||lab+": type the reps, or tap \u00d7 to remove the set."; return; }
+if(isNaN(kg)||kg<0||kg>999){ out.err=out.err||lab+": type the weight (0 for no weight)."; return; }
+var y=clone(w.src); y.kg=kg; y.reps=rp; list.push(y);
+if(isNew) out.ch.push(lab+": add "+edSetText(y));
+else if(kg!==(+w.src.kg||0)||rp!==+w.src.reps) out.ch.push(lab+": "+edSetText(w.src)+" \u2192 "+edSetText(y));
+});
+if(list.length) out.sets[k]=list;
+});
+if(!out.err&&!Object.keys(out.sets).length) out.err="A workout needs at least one set. To remove the whole workout, go back and use Delete.";
+return out;
+}
+function edDirty(){ return !!ed&&(function(){ var p=edPlan(); return !!p.err||p.ch.length>0; })(); }
+function edDrop(){ /* leaving without saving: nothing changes, one tap brings the edit back */
+var was=ed, d=edDirty(); ed=null; if(!d) return;
+snack("Edit not saved",function(){ ed=was; state.ui.tab="today"; persist(); render(); window.scrollTo(0,0); navPush(); });
+}
+function edClose(){ var id=ed.id; edDrop(); render("ed-s-"+id); edShow(id); navPush(); }
+function edShow(id){ var b=$("ed-s-"+id); try{ if(b) b.scrollIntoView({block:"center"}); else window.scrollTo(0,0); }catch(e){} }
+/* swap one saved workout for another version of itself; false = nothing was changed */
+function edPut(x,cur){
+var i=state.sessions.indexOf(cur); if(i<0) return false;
+x.t=Math.max(nowT(),(+cur.t||0)+1); state.sessions[i]=x;
+if(!persist()){ state.sessions=state.sessions.map(function(q){ return q.id===cur.id?cur:q; }); lastSig=sigOf(state); return false; }
+if(lastSaved&&lastSaved.id===x.id){
+lastSaved.sets=setCount(x); delete lastSaved.nb; delete lastSaved.nbm;
+var f=nbFields(x); if(f.nb) lastSaved.nb=f.nb; if(f.nbm) lastSaved.nbm=f.nbm;
+try{ localStorage.setItem(SKEY,JSON.stringify(lastSaved)); }catch(e){}
+}
+edRefill(Object.keys(cur.sets).concat(Object.keys(x.sets)));
+return true;
+}
+/* suggested, not ticked numbers in the open workout came from the old version: let them fill in again */
+function edRefill(keys){
+if(!draft) return; var c=0;
+Object.keys(draft.sets).forEach(function(k){
+var a=draft.sets[k]||[];
+if(keys.indexOf(EX[k]?activeKey(k):k)<0||a.some(function(q){ return q.done; })) return;
+a.forEach(function(q){ if(q.pf&&!q.x){ q.kg=""; q.reps=""; q.pf=false; c++; } });
+});
+if(c&&rawGet(DKEY)!==null) saveDraft();
+}
+function edSave(){
+var p=edPlan(); if(p.err){ ed.msg=p.err; render("edSave"); return; } if(!p.ch.length) return;
+if(tabForeign()) return; absorbDisk();
+var cur=edFind(ed.id), id=ed.id;
+if(!cur){ ed=null; render(); window.scrollTo(0,0); navToast("This workout was deleted on another device. Nothing was changed."); return; }
+if(canon(cur)!==ed.base){ openEdit(id); ed.msg="This workout changed on another device while you were editing. These are its newest numbers. Make your change again."; render(); return; }
+var x=clone(cur), o=x.orig;
+if(!o){ o={sets:clone(cur.sets)}; if(cur.partial) o.partial=true; if(cur.extras) o.extras=clone(cur.extras); }
+x.sets=p.sets;
+if(canon(p.sets)===canon(o.sets)){ x.sets=clone(o.sets); delete x.orig; delete x.partial; delete x.extras; if(o.partial) x.partial=true; if(o.extras) x.extras=clone(o.extras); }
+else {
+x.orig=o;
+if(x.extras){ x.extras=x.extras.filter(function(k){ return x.sets[k]; }); if(!x.extras.length) delete x.extras; }
+var plan=planByKey(x.planKey), main=function(z){ var n=0; Object.keys(z.sets).forEach(function(k){ if(!z.extras||z.extras.indexOf(k)<0) n+=z.sets[k].length; }); return n; };
+if(main(x)<main(cur)) x.partial=true;
+else if(x.partial&&plan&&main(x)>main(cur)){ var need=0; plan.items.forEach(function(it){ need+=it[1]; }); if(main(x)>=need) delete x.partial; }
+}
+var cp=edCopy(); if(!cp){ if(!edKeepCopy()){ ed.msg="Not saved: the phone has no room for the safety copy."; render("edSave"); return; } cp=edCopy(); }
+if(!edPut(x,cur)){ if(resetting) return; ed.msg="Not saved: the phone's storage is full. Nothing was changed."; render("edSave"); return; }
+if(!cp.used){ cp.used=true; try{ localStorage.setItem(EDKEY,JSON.stringify(cp)); }catch(e){} }
+ed=null; var sig=canon(x);
+render("ed-s-"+id); edShow(id); navPush();
+snack("Workout corrected",function(){
+var now=edFind(id); if(!now) return;
+if(!edPut(clone(cur),now)) navToast("Couldn't undo: the phone's storage is full.");
+render("ed-s-"+id); edShow(id);
+},function(){ var now=edFind(id); return !!now&&canon(now)===sig; });
+}
+function renderEdit(root){
+var x=edFind(ed.id);
+if(!x){ ed=null; navToast("This workout was deleted on another device."); render(); return; }
+var sc=h("section",{class:"edit","aria-label":"Edit workout"});
+sc.appendChild(h("button",{class:"xback",type:"button",id:"edBack",onclick:edClose},h("span",{"aria-hidden":"true"},"\u2039 "),"Back"));
+sc.appendChild(h("h2",{id:"edTitle"},"Edit "+sessName(x)));
+sc.appendChild(h("p",{class:"muted num",style:"margin:0 0 12px"},fmtDate(x.date)+". Nothing changes until you tap Save changes."));
+if(x.orig) sc.appendChild(h("button",{class:"btn block",type:"button",id:"edOrig",style:"margin-bottom:12px",onclick:function(){ edLoadOrig(); render("edOrig"); navToast("Original numbers filled in. Check, then save."); }},"Put back original"));
+var chg=h("div",{class:"edch",id:"edCh",role:"status"}), save=h("button",{class:"btn primary block",type:"button",id:"edSave",onclick:edSave},"Save changes");
+function paint(){
+var p=edPlan(), m=p.err||ed.msg; chg.textContent="";
+if(m) chg.appendChild(h("div",{class:"warnbox"},m));
+if(p.ch.length){ chg.appendChild(h("h3",null,"Your changes")); chg.appendChild(h("ul",null,p.ch.map(function(t){ return h("li",{class:"num"},t); }))); }
+else if(!m) chg.appendChild(h("p",{class:"muted",style:"margin:0"},"No changes yet."));
+save.disabled=!!p.err||!p.ch.length;
+}
+Object.keys(ed.rows).forEach(function(k,ei){
+var nm=EX[k]?EX[k].name:k, rows=ed.rows[k], card=h("div",{class:"card"});
+card.appendChild(h("h3",null,nm));
+card.appendChild(h("div",{class:"srow x hd"},h("span",null,"Set"),h("span",null,"kg"),h("span",null,rows.some(function(w){ return w.src.unit==="s"; })?"sec":"reps"),h("span",{"aria-hidden":"true"},"")));
+rows.forEach(function(w,q){
+var id=ei+"-"+q, lab=nm+" set "+(q+1);
+function cell(f,l){ return h("input",{type:"number",inputmode:f==="kg"?"decimal":"numeric",step:"any",class:"cell",id:"ed-"+f+"-"+id,"aria-label":lab+" "+l,value:w[f],disabled:w.del,oninput:function(e){ w[f]=e.target.value; ed.msg=""; paint(); }}); }
+card.appendChild(h("div",{class:"srow x"+(w.del?" edgone":"")},h("span",{class:"sn num"},q+1),cell("kg","kg"),cell("reps","reps"),
+h("button",{class:"dbtn",type:"button",id:"ed-x-"+id,"aria-label":(w.del?"Put back ":"Remove ")+lab,onclick:function(){
+ed.msg=""; if(w.i<0&&!w.del) rows.splice(q,1); else w.del=!w.del;
+render(w.i<0?"ed-add-"+ei:"ed-x-"+id);
+}},w.del?"\u21ba":"\u00d7")));
+});
+card.appendChild(h("button",{class:"btn small",type:"button",id:"ed-add-"+ei,style:"margin-top:8px",onclick:function(){
+var l=rows.filter(function(w){ return !w.del; }).pop()||rows[rows.length-1], n={kg:num(l.kg)>=0?num(l.kg):0,reps:num(l.reps)>0?num(l.reps):+l.src.reps}; if(l.src.unit) n.unit=l.src.unit;
+rows.push(edRow(n,-1)); ed.msg=""; render("ed-kg-"+ei+"-"+(rows.length-1));
+}},"+ Set"));
+sc.appendChild(card);
+});
+sc.appendChild(h("div",{class:"card"},chg,save,h("button",{class:"linkbtn",type:"button",id:"edCancel",onclick:edClose},"Cancel")));
+paint(); root.appendChild(sc);
+}
 function setCount(s){var c=0;if(s.sets)for(var k in s.sets)c+=s.sets[k].length;return c;}
 var recentAll=false;
 function renderRecent(root){
@@ -3714,8 +3879,9 @@ list.forEach(function(s){
 var id="del-s-"+s.id, isArmed=armed===id;
 card.appendChild(h("div",{class:"sess"},
 h("div",{class:"t"},
-h("div",{class:"nm"},s.planKey==="custom"?tdot(sessType(s)):null,sessName(s),s.planKey==="home"?h("span",{class:"ptag htag"},"Bodyweight"):null,s.partial?h("span",{class:"ptag"},"Partial"):null),
+h("div",{class:"nm"},s.planKey==="custom"?tdot(sessType(s)):null,sessName(s),s.planKey==="home"?h("span",{class:"ptag htag"},"Bodyweight"):null,s.partial?h("span",{class:"ptag"},"Partial"):null,s.orig?h("span",{class:"ptag"},"Edited"):null),
 h("div",{class:"small muted num"},fmtDate(s.date)+(s.planKey==="rest"?"":" — "+setCount(s)+" sets"))),
+edCan(s)&&!isArmed?h("button",{class:"btn small edbtn",type:"button",id:"ed-s-"+s.id,"aria-label":"Edit "+sessName(s)+", "+fmtDate(s.date),onclick:function(){ openEdit(s.id); }},"Edit"):null,
 h("button",{class:"btn small danger"+(isArmed?" armed":""),type:"button",id:id,onclick:function(){
 if(armed===id){ disarm(); state.sessions=state.sessions.filter(function(x){return x.id!==s.id;}); tomb("sessions",s.id); persist(); render(); }
 else { arm(id); render(id); }
@@ -5237,6 +5403,11 @@ rd.readAsText(f);
 }}));
 var pre=preCopy();
 if(pre) p.appendChild(h("button",{class:"btn block",id:"impPre",type:"button",style:"margin-top:10px",onclick:function(){ reviewImport(pre.data); }},"Use the automatic copy from "+fmtDate(pre.at)));
+var pe=edCopy();
+if(pe&&pe.used){
+p.appendChild(h("button",{class:"btn block",id:"impEd",type:"button",style:"margin-top:10px",onclick:function(){ reviewImport(pe.data); }},"Use the copy from before your first edit ("+fmtDate(pe.at)+")"));
+p.appendChild(h("button",{class:"btn block",id:"dlEd",type:"button",style:"margin-top:10px",onclick:function(){ downloadBackup(function(ok,msg){ bk.msg=msg; bk.kind=ok?"ok":"err"; showMsg(); },pe); }},"Download that copy"));
+}
 p.appendChild(h("button",{class:"btn block",id:"impReview",type:"button",style:"margin-top:10px",onclick:function(){reviewImport($("impText").value);}},"Review data"));
 if(bk.pending){
 var c=summarize(bk.pending);
@@ -5253,7 +5424,7 @@ var have={}; (state[kk[0]]||[]).forEach(function(x){ have[x[kk[1]]]=1; });
 });
 persist();
 bk.pending=null; bk.armed=false; bk.impText=""; bk.msg="Data replaced ✓"; bk.kind="ok";
-draft=null; cf=null; wfReset(); waReset(); cgOpen=false; snackHide(); clearDraftStore(); clearLastSaved(); pendingSwitch=null; staleBanner=false; stopRest(); todayView="list"; render(); renderBackup();
+draft=null; ed=null; cf=null; wfReset(); waReset(); cgOpen=false; snackHide(); clearDraftStore(); clearLastSaved(); pendingSwitch=null; staleBanner=false; stopRest(); todayView="list"; render(); renderBackup();
 }},bk.armed?"Tap again to confirm":"Replace data"));
 }
 p.appendChild(h("h3",{style:"margin-top:16px"},"New person / reset"));
@@ -5280,18 +5451,19 @@ state.ui.lastBackup=today(); persist();
 if(state.ui.tab==="today") render();
 }
 /* shared download path: Claude downloads capability when present, else a normal file download */
-function downloadBackup(done){
-var fname="gym-backup-"+today()+".json", data=JSON.stringify(state,null,1);
+function downloadBackup(done,copy){ /* copy: an older copy {at,data} instead of today's data */
+var fname=copy?"gym-before-edits-"+copy.at+".json":"gym-backup-"+today()+".json", data=copy?copy.data:JSON.stringify(state,null,1);
+var mark=copy?function(){}:markBackup;
 var dlP=(window.claude&&window.claude.use)?window.claude.use("downloads"):Promise.resolve(null);
 dlP.then(function(dl){
-if(dl){ return dl.save({filename:fname,data:data}).then(function(){markBackup();done(true,"File saved.");},function(){done(false,"Save cancelled. Use “Copy data”.");}); }
+if(dl){ return dl.save({filename:fname,data:data}).then(function(){mark();done(true,"File saved.");},function(){done(false,"Save cancelled. Use “Copy data”.");}); }
 shareOrDl();
 },shareOrDl);
 /* iPhone home-screen apps can't download: hand the file to the share sheet (Save to Files, Notes, WhatsApp…) */
 function shareOrDl(){
 var f=null; try{ f=new File([data],fname,{type:"application/json"}); }catch(e){}
 if(f&&navigator.canShare&&navigator.share&&/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)&&("ontouchend" in document)&&navigator.canShare({files:[f]})){
-navigator.share({files:[f],title:"Gym backup"}).then(function(){ markBackup(); done(true,"Shared — pick “Save to Files” to keep it."); },function(e){ if(e&&e.name==="AbortError") done(false,"Cancelled. Use “Copy data” if sharing doesn't work."); else legacyDl(); });
+navigator.share({files:[f],title:"Gym backup"}).then(function(){ mark(); done(true,"Shared — pick “Save to Files” to keep it."); },function(e){ if(e&&e.name==="AbortError") done(false,"Cancelled. Use “Copy data” if sharing doesn't work."); else legacyDl(); });
 return;
 }
 legacyDl();
@@ -5303,7 +5475,7 @@ var url=URL.createObjectURL(blob);
 var a=document.createElement("a"); a.href=url; a.download=fname;
 document.body.appendChild(a); a.click(); a.remove();
 setTimeout(function(){URL.revokeObjectURL(url);},2000);
-markBackup(); done(true,"Download started.");
+mark(); done(true,"Download started.");
 }catch(e){ done(false,"Download isn't available here. Use “Copy data”."); }
 }
 }
@@ -6167,6 +6339,7 @@ disarm(); state.ui.tab="today"; state.ui.mode="lift"; todayView="list"; persist(
 }
 function setTab(id){
 disarm(); sumOpen=false;
+if(ed) edDrop();
 if(id==="today"&&state.ui.tab==="today"){ todayView="list"; hView="list"; }
 state.ui.tab=id; persist(); render(); window.scrollTo(0,0); navPush();
 }
@@ -6298,7 +6471,7 @@ var setupOn=needSetup();
 document.body.classList.toggle("setupmode",setupOn);
 if(setupOn){ renderSetup(view); renderBanner(); if(focusId&&$(focusId)) $(focusId).focus(); return; }
 var tab=state.ui.tab;
-if(tab!=="today") sumOpen=false;
+if(tab!=="today"){ sumOpen=false; if(ed) edDrop(); }
 setPlate();
 if(tab==="plan") renderPlan(view);
 else if(tab==="progress") renderProgress(view);
@@ -6384,8 +6557,8 @@ lbOpen(ex.img,n,ex.name);
 });
 /* ---------- back gesture / history ---------- */
 var navRestoring=false, lastRootBack=0;
-function navState(){return {g:1,t:state.ui.tab,v:todayView,x:exIdx,b:!!bk.open,m:state.ui.mode,hv:hView,hx:hIdx,sm:sumOpen?1:0};}
-function navSame(a,b){return a&&b&&a.t===b.t&&a.v===b.v&&a.x===b.x&&a.b===b.b&&a.m===b.m&&a.hv===b.hv&&a.hx===b.hx&&(a.sm||0)===(b.sm||0);}
+function navState(){return {g:1,t:state.ui.tab,v:todayView,x:exIdx,b:!!bk.open,m:state.ui.mode,hv:hView,hx:hIdx,sm:sumOpen?1:0,ed:ed?1:0};}
+function navSame(a,b){return a&&b&&a.t===b.t&&a.v===b.v&&a.x===b.x&&a.b===b.b&&a.m===b.m&&a.hv===b.hv&&a.hx===b.hx&&(a.sm||0)===(b.sm||0)&&(a.ed||0)===(b.ed||0);}
 function navPush(){ if(navRestoring) return; try{ var cur=history.state; var n=navState(); if(navSame(cur,n)) return; history.pushState(n,""); }catch(e){} }
 function navReplace(){ if(navRestoring) return; try{ history.replaceState(navState(),""); }catch(e){} }
 function navToast(t){
@@ -6411,6 +6584,7 @@ navRestoring=true;
 try{
 if(bk.open&&!s.b){ bk.open=false; renderBackup(); }
 else if(!bk.open&&s.b){ bk.open=true; bk.expText=JSON.stringify(state); bk.msg=null; renderBackup(); }
+if(ed&&!s.ed) edDrop();
 finOpen=false; hFinOpen=false; state.ui.tab=s.t; todayView=s.v||"list"; exIdx=s.x||0;
 if(s.m==="home"||s.m==="lift"||s.m==="cardio") state.ui.mode=s.m;
 hView=s.hv||"list"; hIdx=s.hx||0;
@@ -6661,7 +6835,7 @@ function syMsg(t,k){ sy.msg=t; sy.kind=k||"ok"; var m=$("syMsg"); if(m){ m.textC
 var OFFLINE_MSG="Can't reach the server. Check your connection and try again.";
 /* a different person signs in: set this person's data aside on the phone, untouched, and bring back the other person's if it is here. Never mixes the two. */
 function switchAccount(from,to){
-var keys=[KEY,DKEY,HKEY,SKEY,PREKEY], mine={}, his=null, k;
+var keys=[KEY,DKEY,HKEY,SKEY,PREKEY,EDKEY], mine={}, his=null, k;
 keys.forEach(function(k){ var v=rawGet(k); if(v!==null) mine[k]=v; });
 try{ his=JSON.parse(rawGet(ASIDE+to)||"null"); }catch(e){}
 var pack=JSON.stringify(mine);
