@@ -332,6 +332,12 @@ details.corrow .cwrap{padding:0 16px 14px}
 .xtarget2{margin-top:14px;font-family:var(--display);font-weight:600;font-size:1.15rem;color:var(--c,var(--hud-ink))}
 .xscreen .ex-last{margin:4px 0 16px}
 .xlog .xtarget2{margin-top:6px}
+.hsub{display:grid;grid-template-columns:2fr 1fr;align-items:stretch}
+.hsub .lensw{margin:0}
+.hsub .lenb{padding:4px;line-height:1.2}
+.hsub .morebtn{padding:4px 6px;gap:4px;flex-wrap:wrap;line-height:1.2}
+.hcue{margin:0 0 12px;line-height:1.4}
+.xscreen .sets+.xhow{margin-top:12px}
 .edbtn{margin-left:auto;flex:none}
 .edgone .cell,.edgone .sn{opacity:.4;text-decoration:line-through}
 .edch{margin-bottom:14px;overflow-wrap:anywhere}
@@ -2918,10 +2924,6 @@ var hb=howtoBlock(key); if(hb) wrap.appendChild(hb);
 return wrap;
 }
 /* exercise screen: cue + chips stay above the sets, images go in a collapsed guide below them */
-function guideBelow(key){
-var hb=howtoBlock(key); if(!hb) return null;
-return h("details",{class:"expl xguide"},h("summary",null,"Form guide · how to do it"),h("div",{class:"explain"},hb));
-}
 /* exercise screen: Start / Finish photos always visible (sharp), tap to enlarge, ▶ play the movement, video link */
 function photoBlock(key){
 var ex=EX[key], wrap=h("div",{class:"xphotos"});
@@ -3923,7 +3925,7 @@ function lenSwitch(){
 function opt(len,label,list){
 var on=state.ui.homeLen===len;
 return h("button",{class:"modeb lenb"+(on?" on":""),type:"button",id:"len-"+len,"aria-pressed":on?"true":"false",onclick:function(){setHomeLen(len);}},
-h("span",null,label+" ~"+hSetsOf(list)+" min"));
+h("span",null,label),h("small",{class:"num"},"\u2248 "+hSetsOf(list)+" min"));
 }
 return h("div",{class:"modesw lensw",role:"group","aria-label":"Session length"},opt("quick","Quick",hsQuick()),opt("full","Full",hsFull()));
 }
@@ -4036,14 +4038,11 @@ opt("modeCardio","Cardio",null,md==="cardio",cn>0?cn+" min":"","cardio"));
 }
 function hHero(){
 function br(c){return h("span",{class:"br "+c,"aria-hidden":"true"});}
-var total=0, ms=[]; HSLOTS.forEach(function(sl){ total+=sl.n; ms=ms.concat(muscles(sl.key)); });
-var list=[]; ms.forEach(function(m){ if(list.indexOf(m)<0) list.push(m); });
+var total=0; HSLOTS.forEach(function(sl){ total+=sl.n; });
 return h("section",{class:"hero hv t-rest","aria-label":isOwner()?"Home and pelvic session":"Home session"},br("tl"),br("tr"),br("bl"),br("brr"),
 h("div",{class:"k"},"Bodyweight session"),
-h("div",{class:"v"},isOwner()?"HOME + PELVIC":"HOME"),
-h("div",{class:"s"},state.ui.homeLen==="full"?(isOwner()?"Pelvic routine first, then home exercises":"All the home exercises"):"Short version: the essentials in one pass"),
-chipsEl(list),
-h("div",{class:"stats"},stat("Exercises",HSLOTS.length),stat("Sets",total),statI("Time","≈ "+total+" min","time","workout time")));
+h("div",{class:"hl"},h("div",{class:"v"},isOwner()?"HOME + PELVIC":"HOME")),
+h("div",{class:"hmeta num"},h("span",null,HSLOTS.length+" exercises \u00b7 "+total+" sets \u00b7 \u2248 "+total+" min"),infoBtn("time","workout time")));
 }
 function hFinPanel(){
 var base=hCount(hdraft,false), pfn=hPfSets(), lg=base+(hdraft.countPf?pfn:0), pl=hPlanned(), ok=lg>0, partial=lg<pl;
@@ -4133,9 +4132,8 @@ function renderHomeToday(root){
 ensureHDraft();
 if(hView==="ex"&&hIdx>=0&&hIdx<HSLOTS.length){ renderHEx(root); return; }
 hView="list";
-root.appendChild(modeSwitch()); todoRow(root);
-root.appendChild(lenSwitch());
-var hos=hOtherSets(hdraft); if(hos>0) root.appendChild(h("p",{class:"note",id:"hOtherNote"},hos+(hos===1?" set":" sets")+" from the "+(state.ui.homeLen==="full"?"Quick":"Full")+" list will be saved too."));
+root.appendChild(modeSwitch());
+var hos=hOtherSets(hdraft), hnote=null; if(hos>0) hnote=(h("p",{class:"note",id:"hOtherNote"},hos+(hos===1?" set":" sets")+" from the "+(state.ui.homeLen==="full"?"Quick":"Full")+" list will be saved too."));
 if(hStale&&!(hCount(hdraft,false)>0&&hdraft.date<today())) hStale=false;
 if(hStale) root.appendChild(hStalePanel());
 if(lastSaved&&savedFresh(lastSaved)) root.appendChild(savedCard());
@@ -4146,6 +4144,14 @@ root.appendChild(h("div",{class:"startwrap"},h("button",{class:"btn primary bloc
 var fb=hFinBar(); if(fb) root.appendChild(fb);
 if(hdraft.msg&&hdraft.msgKind==="ok"){ root.appendChild(h("div",{class:"msg ok",role:"status"},hdraft.msg)); hdraft.msg=null; }
 if(hdraft.resumed) root.appendChild(h("div",{class:"subrow"},h("span",{class:"pill resumed",role:"status"},"Session in progress — resumed")));
+root.appendChild(h("div",{class:"subrow hsub"},lenSwitch(),moreBtn()));
+if(hnote) root.appendChild(hnote);
+if(moreOpen()){
+var mb=h("div",{id:"moreBox"}); todoRow(mb);
+mb.appendChild(h("label",{class:"fld","for":"sessDate",style:"margin-top:14px"},"Session date"));
+mb.appendChild(h("input",{type:"date",id:"sessDate",style:"margin-bottom:14px",value:hdraft.date,oninput:function(e){if(parseIso(e.target.value)){hdraft.date=e.target.value;hdraft.dateSet=true;}hTouch();}}));
+root.appendChild(mb);
+} else if(hdraft.date!==today()) root.appendChild(h("p",{class:"note num",id:"hDateNote"},"Session date: "+fmtDate(hdraft.date)+". Change it under More."));
 var xl=h("div",{class:"xlist t-rest"}), grp=null;
 HSLOTS.forEach(function(sl,idx){
 if(sl.grp!==grp){ grp=sl.grp; xl.appendChild(h("h2",{class:"hgrp"},grp==="pel"?"Pelvic routine":"Home exercises")); }
@@ -4154,13 +4160,10 @@ xl.appendChild(h("button",{class:"xrow",type:"button",id:"xr-"+sl.id,onclick:fun
 thumbEl(sl.key,false,true),
 h("span",{class:"xmain"},
 h("span",{class:"xname"},EX[sl.key].name),
-h("span",{class:"xtarget num"},hTargetText(sl,n)),
-chipsEl(muscles(sl.key),"span")),
-h("span",{class:"pill"+(complete?" done":"")},complete?n+"/"+n+" ✓":dc+"/"+n+" sets")));
+h("span",{class:"xtarget num"},hTargetText(sl,n))),
+h("span",{class:"pill"+(complete?" done":"")},complete?n+"/"+n+" ✓":dc+"/"+n)));
 });
 root.appendChild(xl);
-root.appendChild(h("label",{class:"fld","for":"sessDate",style:"margin-top:24px"},"Session date"));
-root.appendChild(h("input",{type:"date",id:"sessDate",value:hdraft.date,oninput:function(e){if(parseIso(e.target.value)){hdraft.date=e.target.value;hdraft.dateSet=true;}hTouch();}}));
 root.appendChild(h("label",{class:"fld","for":"notes",style:"margin-top:14px"},"Notes (optional)"));
 root.appendChild(h("textarea",{id:"notes",oninput:function(e){hdraft.notes=e.target.value;hTouch();}},hdraft.notes||""));
 var fin=h("div",{class:"finish",id:"finishSec"},
@@ -4179,13 +4182,14 @@ var sl=HSLOTS[hIdx], k=sl.key, ex=EX[k], n=hN(sl), rows=hRows(sl,n), last=hLast(
 var unit=sl.sec?"seconds":"reps", step=sl.sec?5:1;
 var sc=h("section",{class:"xscreen t-rest","aria-label":"Exercise"});
 sc.appendChild(h("button",{class:"xback",type:"button",id:"xBack",onclick:hOpenList},h("span",{"aria-hidden":"true"},"‹ "),"All exercises"));
-sc.appendChild(h("div",{class:"kicker"},(sl.grp==="pel"?"Pelvic routine":"Home exercise")+" · "+(hIdx+1)+" of "+total));
-sc.appendChild(h("h2",{class:"xtitle",id:"exTitle",tabindex:"-1"},ex.name));
-sc.appendChild(chipsEl(muscles(k)));
-sc.appendChild(photoBlock(k));
-sc.appendChild(h("div",{class:"xtarget2 num"},hTargetText(sl,n)));
-sc.appendChild(h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time"));
-sc.appendChild(cueBlock(k));
+sc.appendChild(h("div",{class:"xhead"},h("div",{class:"xheadt"},
+h("div",{class:"kicker"},(sl.grp==="pel"?"Pelvic routine":"Home exercise")+" · "+(hIdx+1)+" of "+total),
+h("h2",{class:"xtitle",id:"exTitle",tabindex:"-1"},ex.name),
+h("div",{class:"xtarget2 num"},hTargetText(sl,n)),
+h("div",{class:"ex-last num"},last?"Last time: "+fmtLast(last):"First time")),
+ex.img?h("button",{class:"xplay",type:"button",id:"xPlay","aria-label":"Play motion: "+ex.name,onclick:function(){ lbOpen(ex.img,0,ex.name,true); }},
+imgEl(ex.img,0,ex.name,"Start",true,true),h("span",{class:"xplayb","aria-hidden":"true"},"\u25b6")):null));
+sc.appendChild(h("p",{class:"cue hcue"},ex.cue));
 var body=h("div",{class:"sets"});
 if(last) body.appendChild(h("button",{class:"btn small samebtn",type:"button",id:"sameLast",onclick:function(){
 for(var q=0;q<n;q++){ var lr=last[Math.min(q,last.length-1)], rr=rows[q]; if(rr.done) continue; rr.reps=String(lr.reps); rr.pf=!rr.done; }
@@ -4235,7 +4239,12 @@ body.appendChild(h("div",{class:"setbtns"},
 h("button",{class:"btn small",type:"button",id:"add-"+sl.id,onclick:function(){hdraft.n[sl.id]=n+1;hTouch();render("add-"+sl.id);}},"+ Set"),
 h("button",{class:"btn small",type:"button",id:"rem-"+sl.id,disabled:n<=1,onclick:function(){if(isReal(rows[n-1])){ keepMsg(n); return; } if(n>1){hdraft.n[sl.id]=n-1;if(hdraft.sets[sl.id]) hdraft.sets[sl.id].length=Math.min(hdraft.sets[sl.id].length,n-1);hTouch();render("rem-"+sl.id);}}},"− Set")));
 sc.appendChild(body);
-var gb=guideBelow(k); if(gb) sc.appendChild(gb);
+/* photos, form checks and steps behind one tap, as on the lifting screen */
+var hk="home:"+sl.id, det=h("details",{class:"expl xhow",id:"howPanel"}), hw=h("div",{class:"explain"}), hc=cueBlock(k), hb=howtoBlock(k), mc=chipsEl(muscles(k));
+det.appendChild(h("summary",{id:"howToggle",onclick:function(){ howOpenKey=det.open?null:hk; }},"How to do it"));
+hw.appendChild(photoBlock(k)); if(mc) hw.appendChild(mc);
+hc.querySelector(".cue").remove(); hw.appendChild(hc); if(hb) hw.appendChild(hb);
+det.appendChild(hw); det.open=howOpenKey===hk; sc.appendChild(det);
 var isLast=hIdx>=total-1;
 sc.appendChild(h("div",{class:"xnav"},
 h("button",{class:"btn",type:"button",id:"xPrev",disabled:hIdx<=0,onclick:function(){hOpenEx(hIdx-1);}},"‹ Prev"),
